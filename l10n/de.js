@@ -489,6 +489,8 @@ OC.L10N.register(
     "An error has occurred" : "Es ist ein Fehler aufgetreten",
     "Please %1$stry again%2$s and select a different date." : "Bitte %1$s versuche es erneut %2$s und wähle ein anderes Datum.",
     "Please contact us directly at" : "Bitte kontaktiere uns direkt unter",
-    "Please try again later" : "Bitte später noch einmal versuchen."
+    "Please try again later" : "Bitte später noch einmal versuchen.",
+    "Images: use HTTPS URLs or local paths starting with /. Allowed: src, alt, title, width, height, loading. Images removed on previous saves must be added again." : "Bilder: HTTPS-URLs oder lokale Pfade, die mit / beginnen. Erlaubt: src, alt, title, width, height, loading. Beim früheren Speichern entfernte Bilder bitte erneut einfügen.",
+    "Images in email HTML support HTTPS URLs. Mail clients may block images until recipients allow them." : "Bilder in HTML-E-Mails können über HTTPS eingebunden werden. E-Mail-Programme können externe Bilder zunächst blockieren."
 },
 "nplurals=2; plural=(n != 1);");

@@ -135,6 +135,7 @@ const cancelPendingOptions = [
 			</template>
 		</ComboInput>
 		<LabelAccordion :label="t('appointments', 'Custom email templates')" :accordion="true">
+			<p class="email-vars-intro">{{ t('appointments', 'Images in email HTML support HTTPS URLs. Mail clients may block images until recipients allow them.') }}</p>
 			<ComboInput prop-name="mailBookingSubject" :label="t('appointments', 'Booking request – Subject')" :store="settingsStore"/>
 			<ComboInput type="textarea" prop-name="mailBookingHtml" :label="t('appointments', 'Booking request – HTML')" :store="settingsStore"/>
 			<ComboInput prop-name="mailConfirmedSubject" :label="t('appointments', 'Confirmation – Subject')" :store="settingsStore"/>
