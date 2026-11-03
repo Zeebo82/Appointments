@@ -2036,7 +2036,9 @@ class BackendUtils
             $l10N = $this->l10n;
         }
         if ($tzi[0] === "F") {
-            $d = $date->format('Ymd\THis');
+            // L10N::l() rejects \DateTimeImmutable and falls back to
+            // timestamp 0; keep the floating wall time as a mutable object.
+            $d = \DateTime::createFromInterface($date);
             if ($short_dt === 0) {
                 $date_time =
                     $l10N->l('date', $d, ['width' => 'full']) . ', ' .

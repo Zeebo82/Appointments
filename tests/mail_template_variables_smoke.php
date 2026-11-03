@@ -7,8 +7,22 @@ use OCA\Appointments\Backend\MailTemplateVariables;
 
 class TestLocalization {
     public function l($type, $date, $opts = []) {
-        $d = $date instanceof \DateTimeInterface ? $date : \DateTimeImmutable::createFromFormat('Ymd\THis', $date, new \DateTimeZone('UTC'));
-        return $type === 'date' ? $d->format('Y-m-d') : $d->format('H:i');
+        switch ($type) {
+            case 'date':
+            case 'datetime':
+            case 'time':
+                // Mirrors \OC\L10N\L10N::l(): only mutable \DateTime values
+                // are accepted; anything else collapses to timestamp 0. A
+                // regression to \DateTimeImmutable or a Ymd\THis string must
+                // surface here as 1970-01-01.
+                $time = $date instanceof \DateTime
+                    ? $date->getTimestamp() + $date->getOffset()
+                    : 0;
+                $d = new \DateTime('@' . $time, new \DateTimeZone('UTC'));
+                return $type === 'date' ? $d->format('Y-m-d') : $d->format('H:i');
+            default:
+                return (string)$date;
+        }
     }
     public function t($pattern, $args = []) {
         return sprintf($pattern, ...$args);
