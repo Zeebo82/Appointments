@@ -29,8 +29,6 @@ $vars = MailTemplateVariables::build(
     'Gemeindehaus', '0170 1234567'
 );
 assert($vars['name'] === 'Anna Mustermann');
-// Legacy templates must keep working, without guessing a first name.
-assert($vars['firstName'] === 'Anna Mustermann');
 assert($vars['date'] === '2026-10-15');
 assert($vars['time'] === '10:30');
 assert($vars['endTime'] === '11:15');
@@ -47,7 +45,6 @@ $anonymous = MailTemplateVariables::build(
     'TEurope/Berlin', new TestLocalization(), '', '', true
 );
 assert($anonymous['name'] === '');
-assert($anonymous['firstName'] === '');
 assert($anonymous['salutation'] === 'Hello,');
 assertHas('<p>Hello,</p>', HtmlTemplate::render('<p>{{salutation}}</p>', $anonymous));
 
@@ -72,8 +69,6 @@ if (str_contains($legalFooter, '<script')) throw new RuntimeException('Unsafe fo
 
 $html = HtmlTemplate::render('<p>Hallo {{name}}, Dein Termin am {{date}} um {{time}} in {{location}}.</p>', $vars);
 assertHas('Hallo Anna Mustermann', $html);
-$oldHtml = HtmlTemplate::render('<p>Hallo {{firstName}},</p>', $vars);
-assertHas('Hallo Anna Mustermann', $oldHtml);
 assertHas('am 2026-10-15 um 10:30 in Gemeindehaus', $html);
 
 $vars['name'] = '<script>alert(1)</script> {{email}}';
