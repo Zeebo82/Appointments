@@ -29,7 +29,7 @@ const contribInterceptor = () => {
 const emailPlaceholders = [
     {key: 'salutation', description: t('appointments', 'Localized greeting with attendee name')},
     {key: 'name', description: t('appointments', 'Name exactly as entered in the booking form')},
-    {key: 'email', description: t('appointments', 'Email address of the attendee')},
+    {key: 'attendeeEmail', description: t('appointments', 'Email address of the attendee')},
     {key: 'attendeePhone', description: t('appointments', 'Phone number of the attendee, if provided')},
     {key: 'date', description: t('appointments', 'Appointment date in the recipient language')},
     {key: 'time', description: t('appointments', 'Appointment start time')},
@@ -39,7 +39,7 @@ const emailPlaceholders = [
     {key: 'location', description: t('appointments', 'Appointment location, if provided')},
     {key: 'organization', description: t('appointments', 'Organization name')},
     {key: 'organizationEmail', description: t('appointments', 'Organization email address')},
-    {key: 'phone', description: t('appointments', 'Organization phone number')},
+    {key: 'organizationPhone', description: t('appointments', 'Organization phone number')},
     {key: 'status', description: t('appointments', 'Appointment status (organizer notification only)')},
     {key: 'confirmationButtons', description: t('appointments', 'Original Confirm and Cancel buttons (booking request and confirmation reminder only)')},
 ]
