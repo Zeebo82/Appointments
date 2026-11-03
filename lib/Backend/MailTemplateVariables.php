@@ -44,7 +44,7 @@ final class MailTemplateVariables
             // the legacy placeholder now means the exact entered name too.
             'firstName' => $displayName,
             'salutation' => $salutation,
-            'email' => $attendeeEmail,
+            'attendeeEmail' => $attendeeEmail,
             'attendeePhone' => $attendeePhone,
             'dateTime' => $dateTime,
             'date' => $date,
@@ -56,7 +56,7 @@ final class MailTemplateVariables
             'location' => $location,
             'organization' => $organization,
             'organizationEmail' => $organizationEmail,
-            'phone' => $organizationPhone,
+            'organizationPhone' => $organizationPhone,
         ];
     }
 
