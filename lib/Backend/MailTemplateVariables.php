@@ -40,9 +40,6 @@ final class MailTemplateVariables
 
         return [
             'name' => $displayName,
-            // Backwards compatibility with HTML templates saved before 2.8.5.10:
-            // the legacy placeholder now means the exact entered name too.
-            'firstName' => $displayName,
             'salutation' => $salutation,
             'attendeeEmail' => $attendeeEmail,
             'attendeePhone' => $attendeePhone,
