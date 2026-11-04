@@ -30,6 +30,7 @@
     <donation>https://www.srgdev.com/gh-support/nextcloudapps</donation>
     <dependencies>
         <nextcloud min-version="33" max-version="35"/>
+        <php min-version="8.1"/>
         <backend>caldav</backend>
     </dependencies>
     <repair-steps>
