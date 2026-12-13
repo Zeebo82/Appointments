@@ -365,7 +365,7 @@ OC.L10N.register(
     "When this option is selected, the \"... action needed\" validation email will NOT be sent to the attendee. Instead, the \"... Appointment is confirmed\" message will be sent right away, and the \"All done\" page will be shown when the form is submitted." : "Wenn diese Option ausgewählt ist, wird die Validierungs-E-Mail \"… Aktion erforderlich\" NICHT an den Teilnehmer gesendet. Stattdessen wird die Nachricht \"… Termin ist bestätigt\" sofort gesendet und die Seite \"Alles erledigt\" wird angezeigt, wenn das Formular abgeschickt wird.",
     "Auto-cancel unconfirmed appointments after" : "Unbestätigte Termine automatisch absagen nach",
     "Send a reminder before canceling" : "Vor der Absage eine Erinnerung senden",
-    "Additional VALIDATION email text:" : "Zusätzlicher E-Mail-Text zur Überprüfung:",
+    "Additional VALIDATION email text:" : "Zusätzlicher E-Mail-Text zur ÜBERPRÜFUNG:",
     "Additional CONFIRMATION email text:" : "Zusätzlicher E-Mail-Text zur BESTÄTIGUNG:",
     "Additional ICS file description:" : "Zusätzliche ICS-Datei-Beschreibung:",
     "One Week" : "Eine Woche",
