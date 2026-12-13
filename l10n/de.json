@@ -111,7 +111,7 @@
     "Cancellation reminder sent on %s" : "Absageerinnerung gesendet am %s",
     "%s appointment (action needed)" : "Termin mit %s: (Aktion erforderlich)",
     "The %1$s appointment scheduled for %2$s is awaiting your confirmation." : "Dein Termin mit %1$s für den %2$s Uhr wartet auf deine Bestätigung.",
-    "Appointment pending" : "Termin ausstehend",
+    "Appointment pending" : "Termin wartet auf Bestätigung",
     "%s Appointment is confirmed" : "Der Termin mit %s ist bestätigt",
     "Your %1$s appointment scheduled for %2$s is now confirmed." : "Dein Termin: %1$s am %2$s ist jetzt bestätigt.",
     "Location: " : "Ort: ",
