@@ -409,6 +409,21 @@ class StateController extends Controller
                 $value = \OCA\Appointments\Backend\HtmlTemplate::sanitize($value);
                 return [Http::STATUS_OK, ''];
             },
+            BackendUtils::MAILBUTTONCOLOR => function (&$value, $pageId, $key): array {
+                if (!is_string($value) || strlen($value) > 32) {
+                    return [Http::STATUS_BAD_REQUEST, ''];
+                }
+                // Empty means "use the theming primary color".
+                $value = trim($value);
+                if ($value === '') {
+                    return [Http::STATUS_OK, ''];
+                }
+                if (!preg_match('/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/', $value)) {
+                    return [Http::STATUS_BAD_REQUEST, ''];
+                }
+                $value = strtolower($value);
+                return [Http::STATUS_OK, ''];
+            },
             BackendUtils::MAILBOOKINGSUBJECT, BackendUtils::MAILCONFIRMEDSUBJECT, BackendUtils::MAILCANCELLEDSUBJECT, BackendUtils::MAILUPDATEDSUBJECT, BackendUtils::MAILREMINDERSUBJECT, BackendUtils::MAILORGANIZERSUBJECT, BackendUtils::FORMNAMELABEL, BackendUtils::FORMEMAILLABEL, BackendUtils::FORMPHONELABEL, BackendUtils::FORMDATELABEL, BackendUtils::FORMBUTTONLABEL, BackendUtils::TEXTNOAPPOINTMENTS, BackendUtils::TEXTDATETIMEPLACEHOLDER, BackendUtils::TEXTNAMEPLACEHOLDER, BackendUtils::TEXTEMAILPLACEHOLDER, BackendUtils::TEXTPHONEPLACEHOLDER, BackendUtils::TEXTDURATION, BackendUtils::TEXTSELECTDATETIME, BackendUtils::TEXTSESSIONTIMEOUT, BackendUtils::TEXTNAMEREQUIRED, BackendUtils::TEXTEMAILREQUIRED, BackendUtils::TEXTPHONEREQUIRED, BackendUtils::TEXTREQUIRED, BackendUtils::TEXTNUMBERREQUIRED, BackendUtils::TEXTTHANKYOU, BackendUtils::TEXTERRORHEADING, BackendUtils::TEXTTRYAGAIN, BackendUtils::TEXTCONTACTUS, BackendUtils::TEXTMEETINGTYPE, BackendUtils::TEXTMEETINGPLACEHOLDER, BackendUtils::TEXTINPERSON, BackendUtils::TEXTONLINE => function (&$value, $pageId, $key): array {
                 if (!is_string($value) || strlen($value) > 512) {
                     return [Http::STATUS_BAD_REQUEST, ''];
