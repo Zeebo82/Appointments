@@ -395,14 +395,36 @@ class StateController extends Controller
     private function getValidator(string $prop): ?\Closure
     {
         return match ($prop) {
-            BackendUtils::MAILBOOKINGHTML, BackendUtils::MAILCONFIRMEDHTML, BackendUtils::MAILCANCELLEDHTML, BackendUtils::MAILUPDATEDHTML, BackendUtils::MAILREMINDERHTML, BackendUtils::MAILORGANIZERHTML, BackendUtils::MAILFOOTERHTML, BackendUtils::PAGEINTROHTML, BackendUtils::PAGEOUTROHTML, BackendUtils::PAGEPENDINGHTML, BackendUtils::PAGECONFIRMEDHTML, BackendUtils::PAGECANCELLEDHTML, BackendUtils::PAGEBEFOREORGHTML, BackendUtils::PAGEBEFOREFORMTITLEHTML, BackendUtils::PAGEBEFOREBUTTONHTML, BackendUtils::PAGEAFTERBUTTONHTML => function (&$value, $pageId, $key): array {
+            BackendUtils::MAILBOOKINGHTML, BackendUtils::MAILCONFIRMEDHTML, BackendUtils::MAILCANCELLEDHTML, BackendUtils::MAILUPDATEDHTML, BackendUtils::MAILREMINDERHTML, BackendUtils::MAILCONFIRMREMINDERHTML, BackendUtils::MAILORGANIZERHTML, BackendUtils::MAILFOOTERHTML, BackendUtils::MAILHEADERHTML => function (&$value, $pageId, $key): array {
+                if (!is_string($value) || strlen($value) > 20000) {
+                    return [Http::STATUS_BAD_REQUEST, ''];
+                }
+                $value = \OCA\Appointments\Backend\HtmlTemplate::sanitize($value, true);
+                return [Http::STATUS_OK, ''];
+            },
+            BackendUtils::PAGEINTROHTML, BackendUtils::PAGEOUTROHTML, BackendUtils::PAGEPENDINGHTML, BackendUtils::PAGECONFIRMEDHTML, BackendUtils::PAGECANCELLEDHTML, BackendUtils::PAGEBEFOREORGHTML, BackendUtils::PAGEBEFOREFORMTITLEHTML, BackendUtils::PAGEBEFOREBUTTONHTML, BackendUtils::PAGEAFTERBUTTONHTML => function (&$value, $pageId, $key): array {
                 if (!is_string($value) || strlen($value) > 20000) {
                     return [Http::STATUS_BAD_REQUEST, ''];
                 }
                 $value = \OCA\Appointments\Backend\HtmlTemplate::sanitize($value);
                 return [Http::STATUS_OK, ''];
             },
-            BackendUtils::MAILBOOKINGSUBJECT, BackendUtils::MAILCONFIRMEDSUBJECT, BackendUtils::MAILCANCELLEDSUBJECT, BackendUtils::MAILUPDATEDSUBJECT, BackendUtils::MAILREMINDERSUBJECT, BackendUtils::MAILORGANIZERSUBJECT, BackendUtils::FORMNAMELABEL, BackendUtils::FORMEMAILLABEL, BackendUtils::FORMPHONELABEL, BackendUtils::FORMDATELABEL, BackendUtils::FORMBUTTONLABEL, BackendUtils::TEXTNOAPPOINTMENTS, BackendUtils::TEXTDATETIMEPLACEHOLDER, BackendUtils::TEXTNAMEPLACEHOLDER, BackendUtils::TEXTEMAILPLACEHOLDER, BackendUtils::TEXTPHONEPLACEHOLDER, BackendUtils::TEXTDURATION, BackendUtils::TEXTSELECTDATETIME, BackendUtils::TEXTSESSIONTIMEOUT, BackendUtils::TEXTNAMEREQUIRED, BackendUtils::TEXTEMAILREQUIRED, BackendUtils::TEXTPHONEREQUIRED, BackendUtils::TEXTREQUIRED, BackendUtils::TEXTNUMBERREQUIRED, BackendUtils::TEXTTHANKYOU, BackendUtils::TEXTERRORHEADING, BackendUtils::TEXTTRYAGAIN, BackendUtils::TEXTCONTACTUS, BackendUtils::TEXTMEETINGTYPE, BackendUtils::TEXTMEETINGPLACEHOLDER, BackendUtils::TEXTINPERSON, BackendUtils::TEXTONLINE => function (&$value, $pageId, $key): array {
+            BackendUtils::MAILBUTTONCOLOR => function (&$value, $pageId, $key): array {
+                if (!is_string($value) || strlen($value) > 32) {
+                    return [Http::STATUS_BAD_REQUEST, ''];
+                }
+                // Empty means "use the theming primary color".
+                $value = trim($value);
+                if ($value === '') {
+                    return [Http::STATUS_OK, ''];
+                }
+                if (!preg_match('/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/', $value)) {
+                    return [Http::STATUS_BAD_REQUEST, ''];
+                }
+                $value = strtolower($value);
+                return [Http::STATUS_OK, ''];
+            },
+            BackendUtils::MAILBOOKINGSUBJECT, BackendUtils::MAILCONFIRMEDSUBJECT, BackendUtils::MAILCANCELLEDSUBJECT, BackendUtils::MAILUPDATEDSUBJECT, BackendUtils::MAILREMINDERSUBJECT, BackendUtils::MAILCONFIRMREMINDERSUBJECT, BackendUtils::MAILORGANIZERSUBJECT, BackendUtils::FORMNAMELABEL, BackendUtils::FORMEMAILLABEL, BackendUtils::FORMPHONELABEL, BackendUtils::FORMDATELABEL, BackendUtils::FORMBUTTONLABEL, BackendUtils::TEXTNOAPPOINTMENTS, BackendUtils::TEXTDATETIMEPLACEHOLDER, BackendUtils::TEXTNAMEPLACEHOLDER, BackendUtils::TEXTEMAILPLACEHOLDER, BackendUtils::TEXTPHONEPLACEHOLDER, BackendUtils::TEXTDURATION, BackendUtils::TEXTSELECTDATETIME, BackendUtils::TEXTSESSIONTIMEOUT, BackendUtils::TEXTNAMEREQUIRED, BackendUtils::TEXTEMAILREQUIRED, BackendUtils::TEXTPHONEREQUIRED, BackendUtils::TEXTREQUIRED, BackendUtils::TEXTNUMBERREQUIRED, BackendUtils::TEXTTHANKYOU, BackendUtils::TEXTERRORHEADING, BackendUtils::TEXTTRYAGAIN, BackendUtils::TEXTCONTACTUS, BackendUtils::TEXTMEETINGTYPE, BackendUtils::TEXTMEETINGPLACEHOLDER, BackendUtils::TEXTINPERSON, BackendUtils::TEXTONLINE => function (&$value, $pageId, $key): array {
                 if (!is_string($value) || strlen($value) > 512) {
                     return [Http::STATUS_BAD_REQUEST, ''];
                 }

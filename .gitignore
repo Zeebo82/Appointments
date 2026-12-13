@@ -1,4 +1,9 @@
 node_modules/
+build/
+# developer-local: preview harness, scratch scripts, agent notes
+mail-test/
+scratchpad/
+/AGENTS.md
 
 /vendor/
 /composer.phar

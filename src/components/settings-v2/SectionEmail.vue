@@ -29,7 +29,7 @@ const contribInterceptor = () => {
 const emailPlaceholders = [
     {key: 'salutation', description: t('appointments', 'Localized greeting with attendee name')},
     {key: 'name', description: t('appointments', 'Name exactly as entered in the booking form')},
-    {key: 'email', description: t('appointments', 'Email address of the attendee')},
+    {key: 'attendeeEmail', description: t('appointments', 'Email address of the attendee')},
     {key: 'attendeePhone', description: t('appointments', 'Phone number of the attendee, if provided')},
     {key: 'date', description: t('appointments', 'Appointment date in the recipient language')},
     {key: 'time', description: t('appointments', 'Appointment start time')},
@@ -39,8 +39,10 @@ const emailPlaceholders = [
     {key: 'location', description: t('appointments', 'Appointment location, if provided')},
     {key: 'organization', description: t('appointments', 'Organization name')},
     {key: 'organizationEmail', description: t('appointments', 'Organization email address')},
-    {key: 'phone', description: t('appointments', 'Organization phone number')},
+    {key: 'organizationPhone', description: t('appointments', 'Organization phone number')},
     {key: 'status', description: t('appointments', 'Appointment status (organizer notification only)')},
+    {key: 'stateNotice', description: t('appointments', 'What happened to this booking, as a sentence (organizer notification only)')},
+    {key: 'changes', description: t('appointments', 'Fields that changed, empty when nothing changed (organizer notification only)')},
     {key: 'confirmationButtons', description: t('appointments', 'Original Confirm and Cancel buttons (booking request and confirmation reminder only)')},
 ]
 
@@ -158,6 +160,15 @@ const cancelPendingOptions = [
 			</template>
 		</ComboInput>
 		<LabelAccordion :label="t('appointments', 'Custom email templates')" :accordion="true">
+            <ComboInput
+                    prop-name="mailButtonColor"
+                    placeholder="#f07d00"
+                    :label="t('appointments', 'Email buttons – Primary color')"
+                    :store="settingsStore">
+                <template #help>
+                    {{ t('appointments', 'Hex color (#rgb or #rrggbb) of the primary button in all Appointments emails, for example #f07d00. Leave empty to use the primary color of your Nextcloud theming. The cancel button keeps its neutral style.') }}
+                </template>
+            </ComboInput>
             <p class="email-vars-intro">{{ t('appointments', 'Placeholders are replaced automatically in email subjects and HTML bodies. Write them exactly as shown:') }}</p>
             <p class="email-vars-intro">{{ namePlaceholderHelp }}</p>
             <p class="email-vars-intro">{{ t('appointments', 'Images in email HTML support HTTPS URLs. Mail clients may block images until recipients allow them.') }}</p>
@@ -174,6 +185,15 @@ const cancelPendingOptions = [
             <p class="email-vars-intro">{{ confirmationButtonsHelp }}</p>
             <p class="email-vars-intro">{{ t('appointments', 'Unavailable values are left blank. Confirmation buttons appear only in emails requiring a response.') }}</p>
             <p class="email-vars-intro">{{ t('appointments', 'If no name was entered, the name placeholder is empty and the greeting has no name.') }}</p>
+            <ComboInput
+                    type="textarea"
+                    prop-name="mailHeaderHtml"
+                    :label="t('appointments', 'Shared email header – HTML')"
+                    :store="settingsStore">
+                <template #help>
+                    {{ t('appointments', 'Automatically rendered at the top of all Appointments emails for this booking page, above the body text. Intended for a logo image, heading text or banner. Supports HTML (including h1–h4 headings and HTTPS images) and email placeholders. Mail clients may block images until recipients allow them.') }}
+                </template>
+            </ComboInput>
 			<ComboInput prop-name="mailBookingSubject" :label="t('appointments', 'Booking request – Subject')" :store="settingsStore"/>
 			<ComboInput type="textarea" prop-name="mailBookingHtml" :label="t('appointments', 'Booking request – HTML')" :store="settingsStore"/>
 			<ComboInput prop-name="mailConfirmedSubject" :label="t('appointments', 'Confirmation – Subject')" :store="settingsStore"/>
@@ -182,8 +202,10 @@ const cancelPendingOptions = [
 			<ComboInput type="textarea" prop-name="mailCancelledHtml" :label="t('appointments', 'Cancellation – HTML')" :store="settingsStore"/>
 			<ComboInput prop-name="mailUpdatedSubject" :label="t('appointments', 'Appointment changes – Subject')" :store="settingsStore"/>
 			<ComboInput type="textarea" prop-name="mailUpdatedHtml" :label="t('appointments', 'Appointment changes – HTML')" :store="settingsStore"/>
-			<ComboInput prop-name="mailReminderSubject" :label="t('appointments', 'Reminder – Subject')" :store="settingsStore"/>
-			<ComboInput type="textarea" prop-name="mailReminderHtml" :label="t('appointments', 'Reminder – HTML')" :store="settingsStore"/>
+			<ComboInput prop-name="mailReminderSubject" :label="t('appointments', 'Appointment reminder – Subject')" :store="settingsStore"/>
+			<ComboInput type="textarea" prop-name="mailReminderHtml" :label="t('appointments', 'Appointment reminder – HTML')" :store="settingsStore"/>
+			<ComboInput prop-name="mailConfirmReminderSubject" :label="t('appointments', 'Confirmation reminder – Subject')" :store="settingsStore"/>
+			<ComboInput type="textarea" prop-name="mailConfirmReminderHtml" :label="t('appointments', 'Confirmation reminder – HTML')" :store="settingsStore"/>
 			<ComboInput prop-name="mailOrganizerSubject" :label="t('appointments', 'Organizer notification – Subject')" :store="settingsStore"/>
 			<ComboInput type="textarea" prop-name="mailOrganizerHtml" :label="t('appointments', 'Organizer notification – HTML')" :store="settingsStore"/>
             <ComboInput

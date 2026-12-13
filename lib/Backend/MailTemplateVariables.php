@@ -40,11 +40,8 @@ final class MailTemplateVariables
 
         return [
             'name' => $displayName,
-            // Backwards compatibility with HTML templates saved before 2.8.5.10:
-            // the legacy placeholder now means the exact entered name too.
-            'firstName' => $displayName,
             'salutation' => $salutation,
-            'email' => $attendeeEmail,
+            'attendeeEmail' => $attendeeEmail,
             'attendeePhone' => $attendeePhone,
             'dateTime' => $dateTime,
             'date' => $date,
@@ -56,7 +53,7 @@ final class MailTemplateVariables
             'location' => $location,
             'organization' => $organization,
             'organizationEmail' => $organizationEmail,
-            'phone' => $organizationPhone,
+            'organizationPhone' => $organizationPhone,
         ];
     }
 
@@ -67,28 +64,30 @@ final class MailTemplateVariables
         $l10n
     ): array {
         // Floating iCalendar times have no TZID and must keep their wall time.
-        if (str_starts_with($timeZone, 'F')) {
-            $dateValue = $start->format('Ymd\THis');
-            $timeValue = $dateValue;
-            $endValue = $end->format('Ymd\THis');
-        } else {
+        $floating = str_starts_with($timeZone, 'F');
+        if (!$floating) {
             $zoneName = str_starts_with($timeZone, 'T') ? substr($timeZone, 1) : $timeZone;
             try {
                 $tz = new \DateTimeZone($zoneName);
-                $start = $start->setTimezone($tz);
-                $end = $end->setTimezone($tz);
             } catch (\Throwable $e) {
                 // Keep the original event timezone if the supplied ID is invalid.
+                $tz = null;
             }
-            $dateValue = $start;
-            $timeValue = $start;
-            $endValue = $end;
+        }
+
+        // Nextcloud's L10N::l() only accepts mutable \DateTime and falls back
+        // to timestamp 0 (1. Januar 1970) for \DateTimeImmutable values.
+        $start = \DateTime::createFromInterface($start);
+        $end = \DateTime::createFromInterface($end);
+        if (!$floating && $tz !== null) {
+            $start->setTimezone($tz);
+            $end->setTimezone($tz);
         }
 
         return [
-            $l10n->l('date', $dateValue, ['width' => 'long']),
-            $l10n->l('time', $timeValue, ['width' => 'short']),
-            $l10n->l('time', $endValue, ['width' => 'short'])
+            $l10n->l('date', $start, ['width' => 'long']),
+            $l10n->l('time', $start, ['width' => 'short']),
+            $l10n->l('time', $end, ['width' => 'short'])
         ];
     }
 }

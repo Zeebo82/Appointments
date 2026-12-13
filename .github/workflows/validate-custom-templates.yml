@@ -27,6 +27,16 @@ jobs:
         run: php -d zend.assertions=1 -d assert.exception=1 tests/html_template_images_smoke.php
       - name: Test shared mail footer
         run: php -d zend.assertions=1 -d assert.exception=1 tests/mail_footer_wiring_smoke.php
+      - name: Test shared mail header
+        run: php -d zend.assertions=1 -d assert.exception=1 tests/mail_header_wiring_smoke.php
+      - name: Test confirmation button splice
+        run: php -d zend.assertions=1 -d assert.exception=1 tests/confirmation_buttons_splice_smoke.php
+      - name: Test primary button color
+        run: php -d zend.assertions=1 -d assert.exception=1 tests/mail_button_color_wiring_smoke.php
+      - name: Test organizer notification state
+        run: php -d zend.assertions=1 -d assert.exception=1 tests/organizer_state_wiring_smoke.php
+      - name: Test confirm reminder split
+        run: php -d zend.assertions=1 -d assert.exception=1 tests/confirm_reminder_split_smoke.php
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

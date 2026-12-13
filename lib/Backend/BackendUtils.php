@@ -103,9 +103,13 @@ class BackendUtils
     public const MAILUPDATEDHTML = 'mailUpdatedHtml';
     public const MAILREMINDERSUBJECT = 'mailReminderSubject';
     public const MAILREMINDERHTML = 'mailReminderHtml';
+    public const MAILCONFIRMREMINDERSUBJECT = 'mailConfirmReminderSubject';
+    public const MAILCONFIRMREMINDERHTML = 'mailConfirmReminderHtml';
     public const MAILORGANIZERSUBJECT = 'mailOrganizerSubject';
     public const MAILORGANIZERHTML = 'mailOrganizerHtml';
     public const MAILFOOTERHTML = 'mailFooterHtml';
+    public const MAILHEADERHTML = 'mailHeaderHtml';
+    public const MAILBUTTONCOLOR = 'mailButtonColor';
     public const EML_CANCEL_PENDING_HOURS = 'cancelPendingHours';
     public const EML_NOTIFY_BEFORE_CANCEL_PENDING = 'notifyCancelPending';
 
@@ -1259,9 +1263,13 @@ class BackendUtils
             self::MAILUPDATEDHTML => "",
             self::MAILREMINDERSUBJECT => "",
             self::MAILREMINDERHTML => "",
+            self::MAILCONFIRMREMINDERSUBJECT => "",
+            self::MAILCONFIRMREMINDERHTML => "",
             self::MAILORGANIZERSUBJECT => "",
             self::MAILORGANIZERHTML => "",
             self::MAILFOOTERHTML => "",
+            self::MAILHEADERHTML => "",
+            self::MAILBUTTONCOLOR => "#f07d00",
             self::EML_CANCEL_PENDING_HOURS => 0,
             self::EML_NOTIFY_BEFORE_CANCEL_PENDING => false,
 
@@ -2034,7 +2042,9 @@ class BackendUtils
             $l10N = $this->l10n;
         }
         if ($tzi[0] === "F") {
-            $d = $date->format('Ymd\THis');
+            // L10N::l() rejects \DateTimeImmutable and falls back to
+            // timestamp 0; keep the floating wall time as a mutable object.
+            $d = \DateTime::createFromInterface($date);
             if ($short_dt === 0) {
                 $date_time =
                     $l10N->l('date', $d, ['width' => 'full']) . ', ' .
