@@ -112,7 +112,7 @@ OC.L10N.register(
     "This is a reminder from %1$s about your upcoming appointment on %2$s. If you need to reschedule, please call %3$s." : "Dies ist eine Erinnerung von %1$s an deinen bevorstehenden Termin am %2$s. Wenn du den Termin verschieben musst, rufe bitte %3$s an.",
     "This is a reminder from %1$s about your upcoming appointment on %2$s. If you need to reschedule, please write to %3$s." : "Dies ist eine Erinnerung von %1$s an deinen bevorstehenden Termin am %2$s. Wenn du den Termin verschieben musst, schreibe bitte %3$s an.",
     "Confirm" : "Bestätigen",
-    "Cancel" : "Absagen",
+    "Cancel" : "Abbrechen",
     "Cancel Appointment" : "Termin absagen",
     "Reminder sent on %s" : "Erinnerung gesendet am %s",
     "Cancellation reminder sent on %s" : "Absageerinnerung gesendet am %s",

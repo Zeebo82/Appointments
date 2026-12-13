@@ -471,7 +471,7 @@ EOT;
                 $reminderButtons = [
                     $this->l10N->t("Confirm"),
                     $btn_url . '1' . $btn_tkn,
-                    $this->l10N->t("Cancel"),
+                    $this->l10N->t('Cancel Appointment'),
                     $btn_url . '0' . $btn_tkn
                 ];
             }
@@ -881,7 +881,7 @@ EOT;
             $bookingButtons = [
                 $this->l10N->t("Confirm"),
                 $btn_url . '1' . $btn_tkn,
-                $this->l10N->t("Cancel"),
+                $this->l10N->t('Cancel Appointment'),
                 $btn_url . '0' . $btn_tkn
             ];
             $bookingButtonsInserted = false;
@@ -1149,7 +1149,7 @@ EOT;
                 $this->addStyledButtonGroup($tmpl, [
                     $this->l10N->t("Confirm"),
                     $btn_url . '1' . $btn_tkn,
-                    $this->l10N->t("Cancel"),
+                    $this->l10N->t('Cancel Appointment'),
                     $btn_url . '0' . $btn_tkn
                 ], $settings);
             }
