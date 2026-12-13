@@ -86,6 +86,8 @@
     "Appointment changes – HTML" : "Terminänderungen – HTML",
     "Reminder – Subject" : "Erinnerung – Betreff",
     "Reminder – HTML" : "Erinnerung – HTML",
+    "Email buttons – Primary color" : "E-Mail-Buttons – Primärfarbe",
+    "Hex color (#rgb or #rrggbb) of the primary button in all Appointments emails, for example #f07d00. Leave empty to use the primary color of your Nextcloud theming. The cancel button keeps its neutral style." : "Hex-Farbe (#rgb oder #rrggbb) des Primärbuttons in allen Appointments-E-Mails, zum Beispiel #f07d00. Leer lassen, um die Primärfarbe des Nextcloud-Designs zu verwenden. Der Absage-Button behält seinen neutralen Stil.",
     "Organizer notification – Subject" : "Benachrichtigung an Veranstalter – Betreff",
     "Organizer notification – HTML" : "Benachrichtigung an Veranstalter – HTML",
     "This text will be appended to the end of the event's 'DESCRIPTION' property. Do NOT use HTML here, as most apps do NOT render it." : "Dieser Text wird an die Ereignisbeschreibung angehängt. Hier kein HTML verwenden, da die meisten Apps es nicht darstellen.",

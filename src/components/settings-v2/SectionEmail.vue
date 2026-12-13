@@ -158,6 +158,15 @@ const cancelPendingOptions = [
 			</template>
 		</ComboInput>
 		<LabelAccordion :label="t('appointments', 'Custom email templates')" :accordion="true">
+            <ComboInput
+                    prop-name="mailButtonColor"
+                    placeholder="#f07d00"
+                    :label="t('appointments', 'Email buttons – Primary color')"
+                    :store="settingsStore">
+                <template #help>
+                    {{ t('appointments', 'Hex color (#rgb or #rrggbb) of the primary button in all Appointments emails, for example #f07d00. Leave empty to use the primary color of your Nextcloud theming. The cancel button keeps its neutral style.') }}
+                </template>
+            </ComboInput>
             <p class="email-vars-intro">{{ t('appointments', 'Placeholders are replaced automatically in email subjects and HTML bodies. Write them exactly as shown:') }}</p>
             <p class="email-vars-intro">{{ namePlaceholderHelp }}</p>
             <p class="email-vars-intro">{{ t('appointments', 'Images in email HTML support HTTPS URLs. Mail clients may block images until recipients allow them.') }}</p>

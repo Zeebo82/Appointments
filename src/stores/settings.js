@@ -85,6 +85,7 @@ export const useSettingsStore = defineStore('settings', {
 			mailOrganizerHtml: '',
 			mailFooterHtml: '',
 			mailHeaderHtml: '',
+			mailButtonColor: '#f07d00',
 			cancelPendingHours: 0,
 			notifyCancelPending: false,
 
