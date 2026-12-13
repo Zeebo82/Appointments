@@ -428,10 +428,20 @@ EOT;
                 isset($evt->DESCRIPTION) ? $this->getPhoneFromDescription($evt->DESCRIPTION->getValue()) : '',
                 $doc !== null && $doc->attendeeNameMissing
             );
-            $subject = $remType === BackendUtils::REMINDER_TYPE_CANCEL_NOTICE
+            // The two reminder types have their own subject and body settings:
+            // a reminder that asks for a confirmation is a different message
+            // than a reminder for an appointment that is already confirmed.
+            $isConfirmReminder = $remType === BackendUtils::REMINDER_TYPE_CANCEL_NOTICE;
+            $reminderSubjectKey = $isConfirmReminder
+                ? BackendUtils::MAILCONFIRMREMINDERSUBJECT
+                : BackendUtils::MAILREMINDERSUBJECT;
+            $reminderBodyKey = $isConfirmReminder
+                ? BackendUtils::MAILCONFIRMREMINDERHTML
+                : BackendUtils::MAILREMINDERHTML;
+            $subject = $isConfirmReminder
                 ? $this->l10N->t("Reminder: please confirm your %s appointment", [$org_name])
                 : $this->l10N->t("%s appointment reminder", [$org_name]);
-            $tmpl->setSubject($this->customSubject($settings, BackendUtils::MAILREMINDERSUBJECT, $subject, $mailVars));
+            $tmpl->setSubject($this->customSubject($settings, $reminderSubjectKey, $subject, $mailVars));
 
             $hasSharedHeader = $this->prependSharedMailHeader($tmpl, $settings, $mailVars);
 
@@ -470,7 +480,7 @@ EOT;
                 $tmpl->addHeading(" ");
             }
             if (!$this->customBody(
-                $tmpl, $settings, BackendUtils::MAILREMINDERHTML, $mailVars,
+                $tmpl, $settings, $reminderBodyKey, $mailVars,
                 $reminderButtons, $reminderButtonsInserted,
                 $reminderCancelUrlProvider, $reminderCancelInserted
             )) {
@@ -553,7 +563,7 @@ EOT;
 
             // everything is ready, send email...
             $this->finalizeEmailText($tmpl, $cnl_lnk_url, $settings, $mailVars,
-                BackendUtils::MAILREMINDERHTML, $reminderCancelInserted);
+                $reminderBodyKey, $reminderCancelInserted);
 
             $msg = $mailer->createMessage();
 
