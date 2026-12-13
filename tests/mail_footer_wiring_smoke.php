@@ -8,7 +8,8 @@ $state = file_get_contents($root . '/lib/Controller/StateController.php');
 $store = file_get_contents($root . '/src/stores/settings.js');
 $ui = file_get_contents($root . '/src/components/settings-v2/SectionEmail.vue');
 $tests = [
-    'footer in attendee and reminder paths' => substr_count($listener, 'finalizeEmailText($tmpl, $cnl_lnk_url, $settings, $mailVars)') === 2,
+    'footer in attendee and reminder paths' => substr_count($listener, 'finalizeEmailText($tmpl, $cnl_lnk_url, $settings, $mailVars') === 2,
+    'custom body suppresses stock lines' => str_contains($listener, "trim((string)(\$settings[\$customBodyKey] ?? '')) !== ''"),
     'footer in organizer path' => str_contains($listener, 'appendSharedMailFooter($tmpl, $settings, $orgVars)'),
     'footer default' => str_contains($backend, 'self::MAILFOOTERHTML => ""'),
     'footer sanitized on save' => str_contains($state, 'BackendUtils::MAILFOOTERHTML'),

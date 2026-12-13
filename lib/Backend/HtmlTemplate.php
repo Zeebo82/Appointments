@@ -3,6 +3,9 @@ namespace OCA\Appointments\Backend;
 
 final class HtmlTemplate
 {
+    /** Stable placeholder for the preview renderer; production passes a random token. */
+    public const BUTTON_TOKEN = 'APPTCONFIRMATIONBUTTONSTOKEN';
+
     private const ALLOWED = ['a','b','blockquote','br','code','div','em','h1','h2','h3','h4','hr','i','img','li','ol','p','pre','span','strong','u','ul'];
 
     /** Superset of ALLOWED for email context: table-based email layout HTML. */
@@ -39,6 +42,34 @@ final class HtmlTemplate
         }
         [$before, $after] = explode($marker, $html, 2);
         return [$before, str_replace($marker, '', $after)];
+    }
+
+    /**
+     * Sanitize the marker halves as one balanced document with the button
+     * token at the marker position, so table-based layouts stay intact and
+     * the button group can be spliced into the marker's cell afterwards.
+     * The token must be random per email so interpolated attendee data can
+     * never collide with it.
+     *
+     * @return array{string, string}|null [html before the buttons, html after the buttons];
+     *                                    null when the token does not survive
+     *                                    sanitization as plain text
+     */
+    public static function renderWithButtonToken(string $before, string $after, array $vars, string $token): ?array
+    {
+        $html = self::render($before . $token . $after, $vars, true);
+        $split = explode($token, $html, 2);
+        if (count($split) !== 2) {
+            // The sanitizer dropped the token, e.g. the marker was inside a
+            // comment or a removed element.
+            return null;
+        }
+        if (preg_match('~<[^>]*' . preg_quote($token, '~') . '~s', $html)) {
+            // The token ended up inside a tag or an attribute value; splicing
+            // markup there would corrupt the document.
+            return null;
+        }
+        return $split;
     }
 
     /**

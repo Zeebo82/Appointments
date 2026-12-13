@@ -24,13 +24,50 @@ use OCP\Mail\IMailer;
 use OCP\Mail\IMessage;
 use Psr\Log\LoggerInterface;
 use Sabre\VObject\Reader;
+use Closure;
 
 class DavListener implements IEventListener
 {
 
+	/**
+	 * Custom HTML fragments (shared mail header/footer, custom bodies,
+	 * spliced button groups) pending per template. They are emitted as ONE
+	 * core body row on flush: core's addBodyText() wraps every call in a
+	 * row with an unconditional 30px bottom padding, which would stack
+	 * unremovable gaps between blocks whose spacing the organizer's own
+	 * HTML already controls. Generated body content flushes the queue
+	 * first, so document order is preserved.
+	 */
+	private ?\SplObjectStorage $pendingBodyFragments = null;
+
     private const VIDEO_NONE = 0;
     private const VIDEO_TALK = 1;
     private const VIDEO_BBB = 2;
+
+    /**
+     * Two-button group rendered inline at the {{confirmationButtons}}
+     * position. Plain inline-block anchors, no wrapper tables and no fixed
+     * widths, so the buttons sit in the text flow of the custom HTML and
+     * fit any cell width. Placeholder order follows core's
+     * EMailTemplate::addBodyButtonGroup() vsprintf():
+     *   %1$s/%2$s = theming primary color (background/border)
+     *   %3$s = URL left button,  %7$s = text left button
+     *   %5$s = text color on primary (forced white: readable on any theming)
+     *   %8$s = URL right button, %9$s = text right button
+     */
+    private const BUTTON_GROUP_HTML = <<<'EOT'
+<a href="%3$s" class="nc-button" style="Margin:0 12px 12px 0;background:%1$s;border:1px solid %2$s;border-radius:8px;color:%5$s;display:inline-block;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Oxygen-Sans,Ubuntu,Cantarell,'Helvetica Neue',Arial,sans-serif;font-size:16px;font-weight:700;line-height:1.2;padding:13px 24px;text-align:center;text-decoration:none">%7$s</a><a href="%8$s" class="nc-button" style="Margin:0 0 12px 0;background:#ffffff;border:1px solid #d1d1d1;border-radius:8px;color:#222222;display:inline-block;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Oxygen-Sans,Ubuntu,Cantarell,'Helvetica Neue',Arial,sans-serif;font-size:16px;font-weight:700;line-height:1.2;padding:13px 24px;text-align:center;text-decoration:none">%9$s</a>
+EOT;
+
+    /**
+     * The single cancel affordance of confirmation-style emails: a button in
+     * the group's secondary style (code-injected HTML, same guarantee as
+     * BUTTON_GROUP_HTML), so it is as visible as the booking buttons.
+     *   %1$s = cancel URL, %2$s = button label
+     */
+    private const CANCEL_BUTTON_HTML = <<<'EOT'
+<a href="%1$s" class="nc-button" style="Margin:12px 0;background:#ffffff;border:1px solid #d1d1d1;border-radius:8px;color:#222222;display:inline-block;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Oxygen-Sans,Ubuntu,Cantarell,'Helvetica Neue',Arial,sans-serif;font-size:16px;font-weight:700;line-height:1.2;padding:13px 24px;text-align:center;text-decoration:none">%2$s</a>
+EOT;
 
     private $l10N;
     private $logger;
@@ -398,12 +435,23 @@ class DavListener implements IEventListener
                 : $this->l10N->t("%s appointment reminder", [$org_name]);
             $tmpl->setSubject($this->customSubject($settings, BackendUtils::MAILREMINDERSUBJECT, $subject, $mailVars));
 
-            $this->prependSharedMailHeader($tmpl, $settings, $mailVars);
+            $hasSharedHeader = $this->prependSharedMailHeader($tmpl, $settings, $mailVars);
 
             // Cancellation reminders can also contain the native Confirm / Cancel
             // buttons. Determine their URLs before rendering custom HTML.
             $reminderButtons = null;
             $reminderButtonsInserted = false;
+            // The {{cancelation}} marker gets its URL lazily: only the
+            // appointment-reminder type carries a cancellation link.
+            $reminderCancelInserted = false;
+            $reminderCancelUrlProvider = function () use ($remInfo, $remType, $doc, $userId, $pageId, $evtUri, $appConfig): string {
+                if (!$remInfo['actions'] || $remType !== BackendUtils::REMINDER_TYPE_APPT) {
+                    return '';
+                }
+                list($btn_url, $btn_tkn) = $this->makeBtnInfo(
+                    $userId, $pageId, $doc->embed, $evtUri, $appConfig);
+                return $btn_url . "0" . $btn_tkn;
+            };
             $reminderActionsAvailable = $remInfo['actions'] && (
                 $doc->embed ||
                 filter_var($config->getSystemValue('overwrite.cli.url'), FILTER_VALIDATE_URL) !== false
@@ -420,23 +468,26 @@ class DavListener implements IEventListener
                 ];
             }
 
-            $tmpl->addHeading(" ");
+            if (!$hasSharedHeader) {
+                $tmpl->addHeading(" ");
+            }
             if (!$this->customBody(
                 $tmpl, $settings, BackendUtils::MAILREMINDERHTML, $mailVars,
-                $reminderButtons, $reminderButtonsInserted
+                $reminderButtons, $reminderButtonsInserted,
+                $reminderCancelUrlProvider, $reminderCancelInserted
             )) {
-                $tmpl->addBodyText(...$this->formatEmailBodyHtml([$mailVars['salutation']]));
+                $this->addRenderedBodyText($tmpl, [$mailVars['salutation']]);
                 if ($remType === BackendUtils::REMINDER_TYPE_CANCEL_NOTICE) {
                     $confirmWindow = $settings[BackendUtils::EML_CANCEL_PENDING_HOURS] - max(1, floor($remInfo['seconds'] / 3600));
-                    $tmpl->addBodyText(...$this->formatEmailBodyHtml([
+                    $this->addRenderedBodyText($tmpl, [
                         $this->l10N->n('Important: If not confirmed within %n hour, this appointment will be automatically cancelled.', 'Important: If not confirmed within %n hours, this appointment will be automatically cancelled.', $confirmWindow)
-                    ]));
+                    ]);
                 } else {
-                    $tmpl->addBodyText(...$this->formatEmailBodyHtml([
+                    $this->addRenderedBodyText($tmpl, [
                         !empty($org_phone)
                             ? $this->l10N->t('This is a reminder from %1$s about your upcoming appointment on %2$s. If you need to reschedule, please call %3$s.', [$org_name, $date_time, $org_phone])
                             : $this->l10N->t('This is a reminder from %1$s about your upcoming appointment on %2$s. If you need to reschedule, please write to %3$s.', [$org_name, $date_time, $org_email])
-                    ]));
+                    ]);
                 }
             }
 
@@ -482,7 +533,7 @@ class DavListener implements IEventListener
                         // If the custom reminder HTML placed the buttons at its
                         // marker, do not append them a second time.
                         if (!$reminderButtonsInserted && $reminderButtons !== null) {
-                            $tmpl->addBodyButtonGroup(...$reminderButtons);
+                            $this->addStyledButtonGroup($tmpl, $reminderButtons, $settings);
                         }
                     }
 
@@ -496,14 +547,15 @@ class DavListener implements IEventListener
                 && $remType === BackendUtils::REMINDER_TYPE_APPT) {
                 list($remHtml, $remPlainText) = $this->prepHtmlEmailText($remObj[BackendUtils::REMINDER_MORE_TEXT]);
                 if ($remHtml === null) {
-                    $tmpl->addBodyText(...$this->formatEmailBodyHtml([$remPlainText]));
+                    $this->addRenderedBodyText($tmpl, [$remPlainText]);
                 } else {
-                    $tmpl->addBodyText(...$this->formatEmailBodyHtml([$remHtml, $remPlainText]));
+                    $this->addRenderedBodyText($tmpl, [$remHtml, $remPlainText]);
                 }
             }
 
             // everything is ready, send email...
-            $this->finalizeEmailText($tmpl, $cnl_lnk_url, $settings, $mailVars);
+            $this->finalizeEmailText($tmpl, $cnl_lnk_url, $settings, $mailVars,
+                BackendUtils::MAILREMINDERHTML, $reminderCancelInserted);
 
             $msg = $mailer->createMessage();
 
@@ -776,6 +828,16 @@ class DavListener implements IEventListener
 
         // cancellation link for confirmation emails
         $cnl_lnk_url = "";
+        // Set when a custom body placed the cancel line via {{cancelation}}
+        $cancelationInBody = false;
+        $buttonsInsertedUnused = false;
+        // {{cancelation}} in a custom body resolves to the same URL the
+        // appended fallback line in finalizeEmailText() would carry.
+        $cancelUrlProvider = function () use ($userId, $pageId, $embed, $objectData, $appConfig): string {
+            list($btn_url, $btn_tkn) = $this->makeBtnInfo(
+                $userId, $pageId, $embed, $objectData['uri'], $appConfig);
+            return $btn_url . "0" . $btn_tkn;
+        };
         // this is used to stop .ics file attachment on external actions when PARTSTAT:NEEDS-ACTION
         $no_ics = false;
         $talk_link_txt = '';
@@ -794,7 +856,7 @@ class DavListener implements IEventListener
                 $doc !== null && $doc->attendeeNameMissing
             );
 
-        $this->prependSharedMailHeader($tmpl, $settings, $mailVars);
+        $hasSharedHeader = $this->prependSharedMailHeader($tmpl, $settings, $mailVars);
 
         if ($hint === HintVar::APPT_BOOK) {
             // Just booked, send email to the attendee requesting confirmation...
@@ -816,20 +878,22 @@ class DavListener implements IEventListener
             ];
             $bookingButtonsInserted = false;
 
-            $tmpl->addHeading(" ");
+            if (!$hasSharedHeader) {
+                $tmpl->addHeading(" ");
+            }
             if (!$this->customBody(
                 $tmpl, $settings, BackendUtils::MAILBOOKINGHTML, $mailVars,
                 $bookingButtons, $bookingButtonsInserted
             )) {
-                $tmpl->addBodyText(...$this->formatEmailBodyHtml([$mailVars['salutation']]));
-                $tmpl->addBodyText(...$this->formatEmailBodyHtml([
+                $this->addRenderedBodyText($tmpl, [$mailVars['salutation']]);
+                $this->addRenderedBodyText($tmpl, [
                     $this->l10N->t('The %1$s appointment scheduled for %2$s is awaiting your confirmation.', [$org_name, $date_time])
-                ]));
+                ]);
             }
 
             // Preserve the current safe default for templates without a marker.
             if (!$bookingButtonsInserted) {
-                $tmpl->addBodyButtonGroup(...$bookingButtons);
+                $this->addStyledButtonGroup($tmpl, $bookingButtons, $settings);
             }
 
             if (empty($settings[BackendUtils::MAILBOOKINGHTML]) && !empty($settings[BackendUtils::EML_VLD_TXT])) {
@@ -837,10 +901,10 @@ class DavListener implements IEventListener
             }
 
             if (empty($settings[BackendUtils::MAILBOOKINGHTML]) && $settings[BackendUtils::EML_CANCEL_PENDING_HOURS] > 0) {
-                $tmpl->addBodyText(...$this->formatEmailBodyHtml([
+                $this->addRenderedBodyText($tmpl, [
                     // TRANSLATORS Part of email body, Ex: Important: If not confirmed within 2 hours, this appointment will be automatically cancelled.
                     $this->l10N->n('Important: If not confirmed within %n hour, this appointment will be automatically cancelled.', 'Important: If not confirmed within %n hours, this appointment will be automatically cancelled.', $settings[BackendUtils::EML_CANCEL_PENDING_HOURS])
-                ]));
+                ]);
             }
 
             if ($settings[BackendUtils::EML_MREQ]) {
@@ -854,12 +918,15 @@ class DavListener implements IEventListener
             // TRANSLATORS Subject for email, Ex: {{Organization Name}} Appointment is Confirmed
             $tmpl->setSubject($this->customSubject($settings, BackendUtils::MAILCONFIRMEDSUBJECT,
                 $this->l10N->t("%s Appointment is confirmed", [$org_name]), $mailVars));
-            $tmpl->addHeading(" ");
-            if (!$this->customBody($tmpl, $settings, BackendUtils::MAILCONFIRMEDHTML, $mailVars)) {
-                $tmpl->addBodyText(...$this->formatEmailBodyHtml([$mailVars['salutation']]));
-                $tmpl->addBodyText(...$this->formatEmailBodyHtml([
+            if (!$hasSharedHeader) {
+                $tmpl->addHeading(" ");
+            }
+            if (!$this->customBody($tmpl, $settings, BackendUtils::MAILCONFIRMEDHTML, $mailVars,
+                null, $buttonsInsertedUnused, $cancelUrlProvider, $cancelationInBody)) {
+                $this->addRenderedBodyText($tmpl, [$mailVars['salutation']]);
+                $this->addRenderedBodyText($tmpl, [
                     $this->l10N->t('Your %1$s appointment scheduled for %2$s is now confirmed.', [$org_name, $date_time])
-                ]));
+                ]);
             }
 
             // add cancellation link
@@ -886,7 +953,7 @@ class DavListener implements IEventListener
                         // we need 'Meeting Type' and `Type Change` info
                         $has_link = !empty($talk_link_txt);
 
-                        $tmpl->addBodyText(...$this->formatEmailBodyHtml([$this->makeMeetingTypeInfo($settings, $has_link)]));
+                        $this->addRenderedBodyText($tmpl, [$this->makeMeetingTypeInfo($settings, $has_link)]);
 
                         $this->addTypeChangeLink($tmpl, $settings, $btn_url . "3" . $btn_tkn, $has_link);
                     }
@@ -897,10 +964,10 @@ class DavListener implements IEventListener
                 $this->addMoreEmailText($tmpl, $settings[BackendUtils::EML_CNF_TXT]);
             } elseif (empty($settings[BackendUtils::MAILCONFIRMEDHTML]) && isset($evt->LOCATION) && filter_var($evt->LOCATION->getValue(), FILTER_VALIDATE_URL) !== false) {
                 $locationUrl = $evt->LOCATION->getValue();
-                $tmpl->addBodyText(...$this->formatEmailBodyHtml([
+                $this->addRenderedBodyText($tmpl, [
                     $this->l10N->t('Location: ') . '<a href="' . $locationUrl . '">' . $locationUrl . '</a>',
                     $this->l10N->t('Location: ') . $locationUrl
-                ]));
+                ]);
             }
 
             if ($settings[BackendUtils::EML_MCONF]) {
@@ -916,12 +983,14 @@ class DavListener implements IEventListener
                 ? $this->l10N->t("%s Appointment is canceled", [$org_name])
                 : $this->l10N->t("%s appointment status changed", [$org_name]);
             $tmpl->setSubject($this->customSubject($settings, BackendUtils::MAILCANCELLEDSUBJECT, $subject, $mailVars));
-            $tmpl->addHeading(" ");
+            if (!$hasSharedHeader) {
+                $tmpl->addHeading(" ");
+            }
             if (!$this->customBody($tmpl, $settings, BackendUtils::MAILCANCELLEDHTML, $mailVars)) {
-                $tmpl->addBodyText(...$this->formatEmailBodyHtml([$mailVars['salutation']]));
-                $tmpl->addBodyText(...$this->formatEmailBodyHtml([
+                $this->addRenderedBodyText($tmpl, [$mailVars['salutation']]);
+                $this->addRenderedBodyText($tmpl, [
                     $this->l10N->t('Your %1$s appointment scheduled for %2$s is now canceled.', [$org_name, $date_time])
-                ]));
+                ]);
             }
             $is_cancelled = true;
 
@@ -952,12 +1021,15 @@ class DavListener implements IEventListener
 
             $tmpl->setSubject($this->customSubject($settings, BackendUtils::MAILUPDATEDSUBJECT,
                 $this->l10N->t("%s Appointment update", [$org_name]), $mailVars));
-            $tmpl->addHeading(" ");
-            if (!$this->customBody($tmpl, $settings, BackendUtils::MAILUPDATEDHTML, $mailVars)) {
-                $tmpl->addBodyText(...$this->formatEmailBodyHtml([$mailVars['salutation']]));
-                $tmpl->addBodyText(...$this->formatEmailBodyHtml([
+            if (!$hasSharedHeader) {
+                $tmpl->addHeading(" ");
+            }
+            if (!$this->customBody($tmpl, $settings, BackendUtils::MAILUPDATEDHTML, $mailVars,
+                null, $buttonsInsertedUnused, $cancelUrlProvider, $cancelationInBody)) {
+                $this->addRenderedBodyText($tmpl, [$mailVars['salutation']]);
+                $this->addRenderedBodyText($tmpl, [
                     $this->l10N->t("Your appointment details have changed. Please review information below.")
-                ]));
+                ]);
             }
 
             list($btn_url, $btn_tkn) = $this->makeBtnInfo(
@@ -968,10 +1040,10 @@ class DavListener implements IEventListener
             if ($doc) {
 
                 $has_link = !empty($doc->talkToken . $doc->bbbToken);
-                $tmpl->addBodyListItem(...$this->formatEmailListItem(
-                    $this->makeMeetingTypeInfo($settings, $has_link)));
-                $tmpl->addBodyListItem(...$this->formatEmailListItem(
-                    $this->l10N->t("Date/Time: %s", [$date_time])));
+                $this->addRenderedListItem($tmpl, 
+                    $this->makeMeetingTypeInfo($settings, $has_link));
+                $this->addRenderedListItem($tmpl, 
+                    $this->l10N->t("Date/Time: %s", [$date_time]));
 
                 $talk_link_txt = $this->addVideoLinkInfo(
                     $userId, $tmpl, $doc, $settings,
@@ -995,12 +1067,14 @@ class DavListener implements IEventListener
             // TRANSLATORS Subject for email, Ex: {{Organization Name}} appointment status update
             $tmpl->setSubject($this->customSubject($settings, BackendUtils::MAILUPDATEDSUBJECT,
                 $this->l10N->t("%s Appointment update", [$org_name]), $mailVars));
-            $tmpl->addHeading(" ");
+            if (!$hasSharedHeader) {
+                $tmpl->addHeading(" ");
+            }
             if (!$this->customBody($tmpl, $settings, BackendUtils::MAILUPDATEDHTML, $mailVars)) {
-                $tmpl->addBodyText(...$this->formatEmailBodyHtml([$mailVars['salutation']]));
-                $tmpl->addBodyText(...$this->formatEmailBodyHtml([
+                $this->addRenderedBodyText($tmpl, [$mailVars['salutation']]);
+                $this->addRenderedBodyText($tmpl, [
                     $this->l10N->t("Your appointment details have changed. Please review information below.")
-                ]));
+                ]);
             }
 
             $pst = $att->parameters['PARTSTAT']->getValue();
@@ -1009,8 +1083,8 @@ class DavListener implements IEventListener
 
             // Add changes details...
             if ($hash_ch[0] === true) { // DTSTART changed
-                $tmpl->addBodyListItem(...$this->formatEmailListItem(
-                    $this->l10N->t("Date/Time: %s", [$date_time])));
+                $this->addRenderedListItem($tmpl, 
+                    $this->l10N->t("Date/Time: %s", [$date_time]));
                 // if we have a Talk room we need to update the room's name (and lobby time if implemented)
                 if ($doc) {
                     $videoType = $this->getVideoType($settings);
@@ -1033,27 +1107,27 @@ class DavListener implements IEventListener
 
             if ($hash_ch[1] === true) { //STATUS changed
                 if ($evt->STATUS->getValue() === 'CANCELLED') {
-                    $tmpl->addBodyListItem(...$this->formatEmailListItem(
-                        $this->l10N->t('Status: Canceled')));
+                    $this->addRenderedListItem($tmpl, 
+                        $this->l10N->t('Status: Canceled'));
                     $is_cancelled = true;
                     $ext_event_type = 1;
                 } else {
                     // Non cancelled status is determined by the attendee's PARTSTAT
                     if ($pst === 'NEEDS-ACTION') {
-                        $tmpl->addBodyListItem(...$this->formatEmailListItem(
-                            $this->l10N->t('Status: Pending confirmation')));
+                        $this->addRenderedListItem($tmpl, 
+                            $this->l10N->t('Status: Pending confirmation'));
                         $ext_event_type = -1; // no extNotify when pending
                     } elseif ($pst === 'ACCEPTED') {
-                        $tmpl->addBodyListItem(...$this->formatEmailListItem(
-                            $this->l10N->t('Status: Confirmed')));
+                        $this->addRenderedListItem($tmpl, 
+                            $this->l10N->t('Status: Confirmed'));
                         $ext_event_type = 0;
                     }
                 }
             }
 
             if ($hash_ch[2] === true && isset($evt->LOCATION)) { // LOCATION changed
-                $tmpl->addBodyListItem(...$this->formatEmailListItem(
-                    $this->l10N->t("Location: %s", [$evt->LOCATION->getValue()])));
+                $this->addRenderedListItem($tmpl, 
+                    $this->l10N->t("Location: %s", [$evt->LOCATION->getValue()]));
             }
 
             list($btn_url, $btn_tkn) = $this->makeBtnInfo(
@@ -1064,12 +1138,12 @@ class DavListener implements IEventListener
             // if NOT cancelled and PARTSTAT:NEEDS-ACTION we ADD BUTTONS before the "If you have any questions..." text
             if ($is_cancelled === false && $pst === 'NEEDS-ACTION') {
                 $no_ics = true;
-                $tmpl->addBodyButtonGroup(
+                $this->addStyledButtonGroup($tmpl, [
                     $this->l10N->t("Confirm"),
                     $btn_url . '1' . $btn_tkn,
                     $this->l10N->t("Cancel"),
                     $btn_url . '0' . $btn_tkn
-                );
+                ], $settings);
             }
 
             if ($doc) {
@@ -1086,15 +1160,15 @@ class DavListener implements IEventListener
                 }
             }
             if (empty($org_phone)) {
-                $tmpl->addBodyText(...$this->formatEmailBodyHtml([
+                $this->addRenderedBodyText($tmpl, [
                     // TRANSLATORS Additional part of email - contact information WITHOUT phone number (only email). The last argument is email address.
                     $this->l10N->t("If you have any questions please write to %s", [$org_email])
-                ]));
+                ]);
             } else {
-                $tmpl->addBodyText(...$this->formatEmailBodyHtml([
+                $this->addRenderedBodyText($tmpl, [
                     // TRANSLATORS Additional part of email - contact information WITH email AND phone number: If you have any questions please feel free to call {123-456-7890} or write to {email@example.com}
                     $this->l10N->t('If you have any questions please feel free to call %1$s or write to %2$s', [$org_phone, $org_email])
-                ]));
+                ]);
             }
 
             // if NOT cancelled and PARTSTAT:ACCEPTED we ADD the cancellation at the END
@@ -1138,7 +1212,13 @@ class DavListener implements IEventListener
             return;
         }
 
-        $this->finalizeEmailText($tmpl, $cnl_lnk_url, $settings, $mailVars);
+        $this->finalizeEmailText($tmpl, $cnl_lnk_url, $settings, $mailVars, match ($hint) {
+            HintVar::APPT_BOOK => BackendUtils::MAILBOOKINGHTML,
+            HintVar::APPT_CONFIRM => BackendUtils::MAILCONFIRMEDHTML,
+            HintVar::APPT_CANCEL, HintVar::APPT_AUTO_CANCELL => BackendUtils::MAILCANCELLEDHTML,
+            HintVar::APPT_TYPE_CHANGE, HintVar::APPT_NONE => BackendUtils::MAILUPDATEDHTML,
+            default => '',
+        }, $cancelationInBody);
 
         ///-------------------
 
@@ -1292,21 +1372,23 @@ class DavListener implements IEventListener
                     $doc !== null && $doc->attendeeNameMissing
                 );
                 $orgVars['status'] = $om_prefix;
-                $this->prependSharedMailHeader($tmpl, $settings, $orgVars);
+                $hasSharedHeader = $this->prependSharedMailHeader($tmpl, $settings, $orgVars);
                 $tmpl->setSubject($this->customSubject($settings, BackendUtils::MAILORGANIZERSUBJECT,
                     $om_prefix . ": " . $to_name . ", "
                     . $utils->getDateTimeString($evt_dt, $utz_info, 1, $organizerL10n), $orgVars));
-                $tmpl->addHeading(" ");
-                if (!$this->customBody($tmpl, $settings, BackendUtils::MAILORGANIZERHTML, $orgVars)) {
-                    $tmpl->addBodyText(...$this->formatEmailBodyHtml([$om_prefix]));
+                if (!$hasSharedHeader) {
+                    $tmpl->addHeading(" ");
                 }
-                $tmpl->addBodyListItem(...$this->formatEmailListItem(
-                    $utils->getDateTimeString($evt_dt, $utz_info, 0, $organizerL10n)));
+                if (!$this->customBody($tmpl, $settings, BackendUtils::MAILORGANIZERHTML, $orgVars)) {
+                    $this->addRenderedBodyText($tmpl, [$om_prefix]);
+                }
+                $this->addRenderedListItem($tmpl, 
+                    $utils->getDateTimeString($evt_dt, $utz_info, 0, $organizerL10n));
                 $ic = 0;
                 foreach ($oma as $info) {
                     if (strlen($info) > 2) {
-                        $tmpl->addBodyListItem(...$this->formatEmailListItem(
-                            $this->linkify->process($info)));
+                        $this->addRenderedListItem($tmpl, 
+                            $this->linkify->process($info));
                         $ic++;
                         if ($ic > 16) {
                             break;
@@ -1318,28 +1400,30 @@ class DavListener implements IEventListener
                 if (count($utils->getUserPages($userId)) > 1
                     && !empty($settings[BackendUtils::PAGE_LABEL])
                 ) {
-                    $tmpl->addBodyListItem(...$this->formatEmailListItem(
-                        $settings[BackendUtils::PAGE_LABEL]));
+                    $this->addRenderedListItem($tmpl, 
+                        $settings[BackendUtils::PAGE_LABEL]);
                 }
 
                 if ($is_cancelled && $settings[BackendUtils::DEBUGGING_MODE] === BackendUtils::DEBUGGING_CANCELLATIONS) {
-                    $tmpl->addBodyListItem(...$this->formatEmailListItem(
+                    $this->addRenderedListItem($tmpl, 
                         'debug_cncl: hint = ' . $hint
-                    ));
-                    $tmpl->addBodyListItem(...$this->formatEmailListItem(
+                    );
+                    $this->addRenderedListItem($tmpl, 
                         'debug_cncl: t3 = ' . (isset($_GET['t3']) && is_string($_GET['t3']) ? 'yes' : 'no')
-                    ));
-                    $tmpl->addBodyListItem(...$this->formatEmailListItem(
+                    );
+                    $this->addRenderedListItem($tmpl, 
                         'debug_cncl: cookie = ' . (isset($_COOKIE['appt_cncf_t1']) && is_string($_COOKIE['appt_cncf_t1']) ? 'yes' : 'no')
-                    ));
-                    $tmpl->addBodyListItem(...$this->formatEmailListItem(
+                    );
+                    $this->addRenderedListItem($tmpl, 
                         'debug_cncl: agent = ' . (isset($_SERVER['HTTP_USER_AGENT']) && is_string($_SERVER['HTTP_USER_AGENT'])
                             ? base64_encode($_SERVER['HTTP_USER_AGENT'])
                             : 'N/A')
-                    ));
+                    );
                 }
 
                 $this->appendSharedMailFooter($tmpl, $settings, $orgVars);
+
+                $this->flushCustomBodyFragments($tmpl);
 
                 $msg = $mailer->createMessage();
                 $msg->setFrom(array(\OCP\Util::getDefaultEmailAddress('appointments-noreply')));
@@ -1453,7 +1537,7 @@ class DavListener implements IEventListener
             }
 
             $video_link_txt = strip_tags(str_replace("<br>", "\n", $video_link_html));
-            $tmpl->addBodyText(...$this->formatEmailBodyHtml([$video_link_html, $video_link_txt]));
+            $this->addRenderedBodyText($tmpl, [$video_link_html, $video_link_txt]);
             return trim($video_link_txt);
         } else {
             return '';
@@ -1498,7 +1582,7 @@ class DavListener implements IEventListener
                         $h = $p1 . '<a href="' . $typeChangeLink . '">' . $ltx . '<a>' . $p2;
                         $t = $p1 . $ltx . ': ' . $typeChangeLink . ' ' . $p2;
 
-                        $tmpl->addBodyText(...$this->formatEmailBodyHtml([$h, $t]));
+                        $this->addRenderedBodyText($tmpl, [$h, $t]);
                     }
                 }
             }
@@ -1520,7 +1604,7 @@ class DavListener implements IEventListener
             $t = $this->l10N->t('Click here: %1$s to change your appointment type to %2$s.',
                 [$typeChangeLink, $nt]);
 
-            $tmpl->addBodyText(...$this->formatEmailBodyHtml([$h, $t]));
+            $this->addRenderedBodyText($tmpl, [$h, $t]);
         }
     }
 
@@ -1558,9 +1642,13 @@ class DavListener implements IEventListener
 
     /**
      * The optional {{confirmationButtons}} marker controls where Nextcloud's
-     * native two-button group is inserted. Templates without the marker keep
-     * the original button placement after the body. No user-defined URLs are
-     * trusted for these actions.
+     * native two-button group is inserted. The optional {{cancelation}}
+     * marker controls where the system-generated cancellation line is
+     * inserted the same way. Both markers are swapped for random
+     * pre-interpolation tokens, so the halves around them are sanitized as
+     * one balanced document and interpolated attendee data can never forge
+     * a marker. Templates without a marker keep the original placement
+     * after the body. No user-defined URLs are trusted for these actions.
      */
     private function customBody(
         IEMailTemplate $template,
@@ -1568,45 +1656,308 @@ class DavListener implements IEventListener
         string $key,
         array $vars,
         ?array $confirmationButtons = null,
-        bool &$buttonsInserted = false
+        ?bool &$buttonsInserted = null,
+        ?Closure $cancelUrlProvider = null,
+        ?bool &$cancelationInserted = null
     ): bool {
         $raw = trim($settings[$key] ?? '');
         if ($raw === '') {
             return false;
         }
 
+        // Swap the cancelation marker for a random token; additional
+        // occurrences are dropped so the line is never emitted twice.
+        $cancelTkn = '';
+        $cancelHtml = '';
+        $cancelPlain = '';
+        if (str_contains($raw, '{{cancelation}}')) {
+            [$pre, $post] = explode('{{cancelation}}', $raw, 2);
+            $cancelTkn = 'APPTCNL' . bin2hex(random_bytes(16));
+            $raw = $pre . $cancelTkn . str_replace('{{cancelation}}', '', $post);
+            if ($cancelUrlProvider !== null) {
+                list($cancelHtml, $cancelPlain) = $this->makeCancelLineParts(($cancelUrlProvider)());
+            }
+        }
+
         $parts = $confirmationButtons !== null
             ? HtmlTemplate::splitOnConfirmationButtons($raw)
             : null;
         if ($parts !== null) {
-            $this->appendCustomBodyFragment($template, $parts[0], $vars);
-            $template->addBodyButtonGroup(...$confirmationButtons);
+            $split = HtmlTemplate::renderWithButtonToken(
+                $parts[0], $parts[1], $vars,
+                'APPTBTN' . bin2hex(random_bytes(16))
+            );
+            if ($split !== null) {
+                $spliced = $this->appendBodyWithButtons(
+                    $template, $split, $confirmationButtons,
+                    $cancelTkn, $cancelHtml, $cancelPlain, $settings
+                );
+            } else {
+                // The token did not survive sanitization as text, e.g. the
+                // marker sits inside a comment or a removed element. Keep the
+                // previous placement so the actions are never lost.
+                $spliced = $this->appendCustomBodyFragment(
+                    $template, $parts[0], $vars, $cancelTkn, $cancelHtml, $cancelPlain
+                );
+                $this->addStyledButtonGroup($template, $confirmationButtons, $settings);
+                $spliced = $this->appendCustomBodyFragment(
+                    $template, $parts[1], $vars, $cancelTkn, $cancelHtml, $cancelPlain
+                ) || $spliced;
+            }
             $buttonsInserted = true;
-            $this->appendCustomBodyFragment($template, $parts[1], $vars);
         } else {
             // A reminder without available confirmation actions must not show
             // a literal template marker.
-            $this->appendCustomBodyFragment(
-                $template, str_replace('{{confirmationButtons}}', '', $raw), $vars
+            $spliced = $this->appendCustomBodyFragment(
+                $template, str_replace('{{confirmationButtons}}', '', $raw), $vars,
+                $cancelTkn, $cancelHtml, $cancelPlain
             );
+        }
+        if ($cancelTkn !== '') {
+            $cancelationInserted = $spliced;
         }
         return true;
     }
 
-    private function appendCustomBodyFragment(
-        IEMailTemplate $template, string $raw, array $vars
+    /**
+     * Buffers a custom fragment for $template instead of giving it its own
+     * core body row (see $pendingBodyFragments).
+     */
+    private function queueCustomBodyFragment(
+        IEMailTemplate $template, string $html, string $plain
     ): void {
-        if (trim($raw) === '') {
+        if ($this->pendingBodyFragments === null) {
+            $this->pendingBodyFragments = new \SplObjectStorage();
+        }
+        if (!isset($this->pendingBodyFragments[$template])) {
+            $this->pendingBodyFragments[$template] = [];
+        }
+        $queue = $this->pendingBodyFragments[$template];
+        $queue[] = ['html' => $html, 'plain' => $plain];
+        $this->pendingBodyFragments[$template] = $queue;
+    }
+
+    /**
+     * Emits all buffered custom fragments of $template as one body block
+     * and clears their buffer. The single escape from core's centered
+     * <p> wrapper matches formatEmailBodyHtml(); the negative top margin
+     * cancels the phantom 10px that the emptied wrapper <p> leaves above
+     * the block.
+     */
+    private function flushCustomBodyFragments(IEMailTemplate $template): void
+    {
+        if ($this->pendingBodyFragments === null
+            || !isset($this->pendingBodyFragments[$template])
+        ) {
             return;
+        }
+        $queue = $this->pendingBodyFragments[$template];
+        unset($this->pendingBodyFragments[$template]);
+
+        $html = implode("\n", array_column($queue, 'html'));
+        $plain = trim(implode("\n\n", array_column($queue, 'plain')));
+
+        $template->addBodyText(
+            '</p><div style="color: #222222; text-align: left; margin: -10px 0 0 0; padding: 0">'
+            . $html
+            . '</div><p style="margin: 0; padding: 0; height: 0; line-height: 0; display: block;">',
+            $plain
+        );
+    }
+
+    /**
+     * A generated body fragment on its own core row; any queued custom
+     * fragments flush first so they keep their place in the document.
+     */
+    private function addRenderedBodyText(IEMailTemplate $template, array $data): void
+    {
+        $this->flushCustomBodyFragments($template);
+        $template->addBodyText(...$this->formatEmailBodyHtml($data));
+    }
+
+    private function addRenderedListItem(IEMailTemplate $template, string $text): void
+    {
+        $this->flushCustomBodyFragments($template);
+        $template->addBodyListItem(...$this->formatEmailListItem($text));
+    }
+
+    private function appendCustomBodyFragment(
+        IEMailTemplate $template, string $raw, array $vars,
+        string $cancelTkn = '', string $cancelHtml = '', string $cancelPlain = ''
+    ): bool {
+        if (trim($raw) === '') {
+            return false;
         }
         $html = HtmlTemplate::render($raw, $vars, true);
         if (trim($html) === '') {
-            return;
+            return false;
         }
-        $plain = trim(html_entity_decode(strip_tags(str_ireplace(
+        $spliced = false;
+        $plain = '';
+        if ($cancelTkn !== '' && str_contains($html, $cancelTkn)) {
+            if (preg_match('~<[^>]*' . preg_quote($cancelTkn, '~') . '~s', $html)) {
+                // The token ended up inside a tag or an attribute value;
+                // splicing markup there would corrupt the document. Drop the
+                // stray token, the caller keeps its own cancel placement.
+                $html = str_replace($cancelTkn, '', $html);
+            } else {
+                // The plain variant is built from the HTML that still carries
+                // the token, then the token becomes the URL-bearing line.
+                $plain = str_replace(
+                    $cancelTkn, $cancelPlain, $this->emailHtmlToPlain($html));
+                $html = str_replace($cancelTkn, $cancelHtml, $html);
+                $spliced = true;
+            }
+        }
+        if (!$spliced) {
+            $plain = $this->emailHtmlToPlain($html);
+        }
+        $this->queueCustomBodyFragment($template, $html, $plain);
+        return $spliced;
+    }
+
+    private function emailHtmlToPlain(string $html): string
+    {
+        return trim(html_entity_decode(strip_tags(str_ireplace(
             ['</p>', '</div>', '</li>', '<br>', '<br/>', '<br />'], "\n", $html)),
             ENT_QUOTES | ENT_HTML5, 'UTF-8'));
-        $template->addBodyText(...$this->formatEmailBodyHtml([$html, $plain]));
+    }
+
+    /**
+     * One body fragment for the whole custom template with the styled button
+     * group spliced in at the marker position. Because the marker halves were
+     * sanitized as a single document, a table-based layout stays intact and
+     * the buttons render inside the cell that holds {{confirmationButtons}}.
+     * The plain-text part carries the button lines core's
+     * addBodyButtonGroup() would emit, so plain-text clients still get the
+     * action URLs.
+     */
+    private function appendBodyWithButtons(
+        IEMailTemplate $template, array $split, array $buttons,
+        string $cancelTkn = '', string $cancelHtml = '', string $cancelPlain = '',
+        array $settings = []
+    ): bool {
+        $html = $split[0]
+            . $this->renderButtonGroup($buttons, $settings)
+            . $split[1];
+
+        $plain = '';
+        $plainBefore = $this->emailHtmlToPlain($split[0]);
+        if ($plainBefore !== '') {
+            $plain .= $plainBefore . PHP_EOL;
+        }
+        $plain .= $this->buttonPlainLines($buttons);
+        $plainAfter = $this->emailHtmlToPlain($split[1]);
+        if ($plainAfter !== '') {
+            $plain .= $plainAfter;
+        }
+
+        $spliced = false;
+        if ($cancelTkn !== ''
+            && (str_contains($html, $cancelTkn) || str_contains($plain, $cancelTkn))
+        ) {
+            if (preg_match('~<[^>]*' . preg_quote($cancelTkn, '~') . '~s', $html)) {
+                // The token ended up inside a tag or an attribute value;
+                // drop the stray token everywhere, the cancel line is not
+                // lost: the caller keeps its own placement.
+                $html = str_replace($cancelTkn, '', $html);
+                $plain = str_replace($cancelTkn, '', $plain);
+            } else {
+                $html = str_replace($cancelTkn, $cancelHtml, $html);
+                $plain = str_replace($cancelTkn, $cancelPlain, $plain);
+                $spliced = true;
+            }
+        }
+
+        $this->queueCustomBodyFragment($template, $html, trim($plain));
+        return $spliced;
+    }
+
+    /**
+     * The system-generated cancellation affordance: a styled cancel button
+     * (CANCEL_BUTTON_HTML) plus the raw URL in the plain-text variant for
+     * text clients.
+     *
+     * @return array{0:string,1:string} [html, plain]
+     */
+    private function makeCancelLineParts(string $cancelUrl): array
+    {
+        return [
+            vsprintf(self::CANCEL_BUTTON_HTML, [
+                htmlspecialchars($cancelUrl),
+                // TRANSLATORS This is a part of an email message. It is the label of the cancellation button (HTML format).
+                htmlspecialchars($this->l10N->t('Cancel Appointment')),
+            ]),
+            // TRANSLATORS This is a part of an email message. %s is a URL of the cancellation page (PLAIN TEXT format).
+            $this->l10N->t('To cancel your appointment please visit: %s', [$cancelUrl]),
+        ];
+    }
+
+    /**
+     * Fallback placement for templates without a usable
+     * {{confirmationButtons}} marker: the same styled group as the marker
+     * path, so every Appointments email shows identical buttons.
+     */
+    private function addStyledButtonGroup(IEMailTemplate $template, array $buttons, array $settings = []): void
+    {
+        // Queued rather than rowed: in the no-marker fallback path the group
+        // sits between the two body halves inside the same custom block.
+        $this->queueCustomBodyFragment(
+            $template,
+            $this->renderButtonGroup($buttons, $settings),
+            trim($this->buttonPlainLines($buttons))
+        );
+    }
+
+    /**
+     * The styled two-button group. Code-injected HTML, so the email-context
+     * sanitizer is never involved. The button color setting drives the
+     * primary button and falls back to the theming primary color; its text
+     * color is forced white instead of core's theming text-on-primary color,
+     * so the label stays readable regardless of theming.
+     */
+    private function renderButtonGroup(array $buttons, array $settings = []): string
+    {
+        [$textLeft, $urlLeft, $textRight, $urlRight] = $buttons;
+        return vsprintf(self::BUTTON_GROUP_HTML, [
+            $this->getPrimaryColor($settings),
+            $this->getPrimaryColor($settings),
+            htmlspecialchars($urlLeft),
+            $this->getPrimaryColor($settings),
+            '#fefefe',
+            '#fefefe',
+            htmlspecialchars($textLeft),
+            htmlspecialchars($urlRight),
+            htmlspecialchars($textRight)
+        ]);
+    }
+
+    private function buttonPlainLines(array $buttons): string
+    {
+        [$textLeft, $urlLeft, $textRight, $urlRight] = $buttons;
+        // Same plain-text format as core's EMailTemplate::addBodyButtonGroup().
+        return PHP_EOL . $textLeft . ': ' . $urlLeft . PHP_EOL
+            . $textRight . ': ' . $urlRight . PHP_EOL . PHP_EOL;
+    }
+
+    private function getPrimaryColor(array $settings = []): string
+    {
+        // Explicit button color setting wins; empty means "use the theming
+        // primary color", so instances that never touched the field keep
+        // their Nextcloud look.
+        $configured = trim((string)($settings[BackendUtils::MAILBUTTONCOLOR] ?? ''));
+        if (preg_match('/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/', $configured)) {
+            return $configured;
+        }
+
+        if (class_exists('OC', false)) {
+            try {
+                return \OC::$server->get(\OCP\Defaults::class)->getDefaultColorPrimary();
+            } catch (\Throwable $e) {
+                // fall through to the stock color below
+            }
+        }
+        return '#0082c9';
     }
 
     private function getEmailTemplate()
@@ -1634,13 +1985,14 @@ class DavListener implements IEventListener
      */
     private function prependSharedMailHeader(
         IEMailTemplate $template, array $settings, array $vars
-    ): void {
+    ): bool {
         $header = trim((string)($settings[BackendUtils::MAILHEADERHTML] ?? ''));
         if ($header === '') {
-            return;
+            return false;
         }
-        $header = str_replace('{{confirmationButtons}}', '', $header);
+        $header = str_replace(['{{confirmationButtons}}', '{{cancelation}}'], '', $header);
         $this->appendCustomBodyFragment($template, $header, $vars);
+        return true;
     }
 
     /**
@@ -1654,32 +2006,55 @@ class DavListener implements IEventListener
         if ($footer === '') {
             return;
         }
-        $footer = str_replace('{{confirmationButtons}}', '', $footer);
+        $footer = str_replace(['{{confirmationButtons}}', '{{cancelation}}'], '', $footer);
         $this->appendCustomBodyFragment($template, $footer, $vars);
     }
 
     function finalizeEmailText(
-        EMailTemplate $tmpl, $cnl_lnk_url, array $settings, array $mailVars
+        EMailTemplate $tmpl, $cnl_lnk_url, array $settings, array $mailVars,
+        string $customBodyKey = '', bool $cancelationInBody = false
     ): void
     {
+        // With a custom body the stock "Thank you" wording is the admin's to
+        // write, so only that line is suppressed. The cancel button is
+        // kept whenever the flow provides a cancel URL: the confirmation and
+        // update emails rely on it as their only cancel affordance. The
+        // booking-request email never sets one — its buttons carry the
+        // action. A custom body that placed the line via {{cancelation}}
+        // already carries it at the marker position.
+        $hasCustomBody = $customBodyKey !== ''
+            && trim((string)($settings[$customBodyKey] ?? '')) !== '';
 
-        $tmpl->addBodyText(...$this->formatEmailBodyHtml([$this->l10N->t("Thank you")]));
+        if (!$hasCustomBody) {
+            $this->addRenderedBodyText($tmpl, [$this->l10N->t("Thank you")]);
+        }
 
-        // cancellation link for confirmation emails
-        if (!empty($cnl_lnk_url)) {
-            $tmpl->addBodyText(...$this->formatEmailBodyHtml([
-                '<span style="font-size: 80%;color: #989898;">' .
-                // TRANSLATORS This is a part of an email message. %1$s Cancel Appointment %2$s is a link to the cancellation page (HTML format).
-                $this->l10N->t('To cancel your appointment please click: %1$s Cancel Appointment %2$s', ['<a style="color: #989898" href="' . $cnl_lnk_url . '">', '</a>'])
-                . '</span>',
-                // TRANSLATORS This is a part of an email message. %s is a URL of the cancellation page (PLAIN TEXT format).
-                $this->l10N->t('To cancel your appointment please visit: %s', [$cnl_lnk_url])
-            ]));
+        // cancellation link for confirmation emails, not needed when the
+        // custom body placed it via {{cancelation}} already
+        if (!empty($cnl_lnk_url) && !$cancelationInBody) {
+            $cancelParts = $this->makeCancelLineParts($cnl_lnk_url);
+            if ($hasCustomBody) {
+                // Align the line with custom-body emails: the custom
+                // template's cells carry a 30px horizontal padding (matching
+                // core's body columns) the plain body paragraph lacks, so
+                // without it the link sits ~30px left of the body text. A
+                // custom-placed {{cancelation}} inherits the marker cell's
+                // styling and needs no wrapper.
+                $cancelParts[0] = '<div style="padding: 0 30px;">' . $cancelParts[0] . '</div>';
+            }
+            $this->addRenderedBodyText($tmpl, [
+                $cancelParts[0],
+                $cancelParts[1]
+            ]);
         }
 
         // Place the shared legal notice after the actions, before Nextcloud's
         // built-in product footer.
         $this->appendSharedMailFooter($tmpl, $settings, $mailVars);
+
+        // The product footer ends the body; buffered custom fragments must
+        // be emitted before it or addBodyText() would silently drop them.
+        $this->flushCustomBodyFragments($tmpl);
 
         $theme = new \OCP\Defaults();
         // TRANSLATORS %s is the server name. Example: Booked via Private Cloud Appointments
@@ -1694,8 +2069,12 @@ class DavListener implements IEventListener
         } else {
             $text = strip_tags($data[0]);
         }
+        // The negative top margin cancels the phantom 10px that core's
+        // emptied <p style="...margin-bottom:10px"> leaves above the
+        // fragment (its margins collapse through into the gap before the
+        // div), so consecutive fragments only keep core's 30px row spacing.
         return [
-            '</p><div style="color: #222222; text-align: left; margin: 0; padding: 0">' . $html . '</div><p style="margin: 0; padding: 0; height: 0; line-height: 0; display: block;">',
+            '</p><div style="color: #222222; text-align: left; margin: -10px 0 0 0; padding: 0">' . $html . '</div><p style="margin: 0; padding: 0; height: 0; line-height: 0; display: block;">',
             $text
         ];
     }
@@ -1746,6 +2125,7 @@ class DavListener implements IEventListener
 
     private function addMoreEmailText(IEMailTemplate $template, string $text)
     {
+        $this->flushCustomBodyFragments($template);
         list($html, $plainText) = $this->prepHtmlEmailText($text);
         if ($html === null) {
             $template->addBodyText($plainText);

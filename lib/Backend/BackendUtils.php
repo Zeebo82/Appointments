@@ -107,6 +107,7 @@ class BackendUtils
     public const MAILORGANIZERHTML = 'mailOrganizerHtml';
     public const MAILFOOTERHTML = 'mailFooterHtml';
     public const MAILHEADERHTML = 'mailHeaderHtml';
+    public const MAILBUTTONCOLOR = 'mailButtonColor';
     public const EML_CANCEL_PENDING_HOURS = 'cancelPendingHours';
     public const EML_NOTIFY_BEFORE_CANCEL_PENDING = 'notifyCancelPending';
 
@@ -1264,6 +1265,7 @@ class BackendUtils
             self::MAILORGANIZERHTML => "",
             self::MAILFOOTERHTML => "",
             self::MAILHEADERHTML => "",
+            self::MAILBUTTONCOLOR => "#f07d00",
             self::EML_CANCEL_PENDING_HOURS => 0,
             self::EML_NOTIFY_BEFORE_CANCEL_PENDING => false,
 
