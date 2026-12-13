@@ -41,6 +41,8 @@ const emailPlaceholders = [
     {key: 'organizationEmail', description: t('appointments', 'Organization email address')},
     {key: 'organizationPhone', description: t('appointments', 'Organization phone number')},
     {key: 'status', description: t('appointments', 'Appointment status (organizer notification only)')},
+    {key: 'stateNotice', description: t('appointments', 'What happened to this booking, as a sentence (organizer notification only)')},
+    {key: 'changes', description: t('appointments', 'Fields that changed, empty when nothing changed (organizer notification only)')},
     {key: 'confirmationButtons', description: t('appointments', 'Original Confirm and Cancel buttons (booking request and confirmation reminder only)')},
 ]
 

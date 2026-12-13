@@ -1370,6 +1370,9 @@ EOT;
                     $doc !== null && $doc->attendeeNameMissing
                 );
                 $orgVars['status'] = $om_prefix;
+                $orgVars = array_merge($orgVars, $this->organizerNotificationState(
+                    $hint, $isDelete, $hash_ch, $evt, $att, $orgVars, $organizerL10n
+                ));
                 $hasSharedHeader = $this->prependSharedMailHeader($tmpl, $settings, $orgVars);
                 $tmpl->setSubject($this->customSubject($settings, BackendUtils::MAILORGANIZERSUBJECT,
                     $om_prefix . ": " . $to_name . ", "
@@ -1377,29 +1380,41 @@ EOT;
                 if (!$hasSharedHeader) {
                     $tmpl->addHeading(" ");
                 }
-                if (!$this->customBody($tmpl, $settings, BackendUtils::MAILORGANIZERHTML, $orgVars)) {
+                $hasCustomBody = $this->customBody(
+                    $tmpl, $settings, BackendUtils::MAILORGANIZERHTML, $orgVars);
+                if (!$hasCustomBody) {
                     $this->addRenderedBodyText($tmpl, [$om_prefix]);
-                }
-                $this->addRenderedListItem($tmpl, 
-                    $utils->getDateTimeString($evt_dt, $utz_info, 0, $organizerL10n));
-                $ic = 0;
-                foreach ($oma as $info) {
-                    if (strlen($info) > 2) {
-                        $this->addRenderedListItem($tmpl, 
-                            $this->linkify->process($info));
-                        $ic++;
-                        if ($ic > 16) {
-                            break;
+                    $this->addRenderedBodyText($tmpl, [$orgVars['stateNotice']]);
+                    if ($orgVars['changes'] !== '') {
+                        $this->addRenderedBodyText($tmpl, [$orgVars['changes']]);
+                    }
+
+                    // Default body only: a custom body renders the date/time, the
+                    // booking form details and the page name itself, since the
+                    // email settings are per booking page. Repeating them here
+                    // would show the same lines twice under the organizer's own
+                    // wording.
+                    $this->addRenderedListItem($tmpl, 
+                        $utils->getDateTimeString($evt_dt, $utz_info, 0, $organizerL10n));
+                    $ic = 0;
+                    foreach ($oma as $info) {
+                        if (strlen($info) > 2) {
+                            $this->addRenderedListItem($tmpl, 
+                                $this->linkify->process($info));
+                            $ic++;
+                            if ($ic > 16) {
+                                break;
+                            }
                         }
                     }
-                }
 
-                // Add page name
-                if (count($utils->getUserPages($userId)) > 1
-                    && !empty($settings[BackendUtils::PAGE_LABEL])
-                ) {
-                    $this->addRenderedListItem($tmpl, 
-                        $settings[BackendUtils::PAGE_LABEL]);
+                    // Add page name
+                    if (count($utils->getUserPages($userId)) > 1
+                        && !empty($settings[BackendUtils::PAGE_LABEL])
+                    ) {
+                        $this->addRenderedListItem($tmpl, 
+                            $settings[BackendUtils::PAGE_LABEL]);
+                    }
                 }
 
                 if ($is_cancelled && $settings[BackendUtils::DEBUGGING_MODE] === BackendUtils::DEBUGGING_CANCELLATIONS) {
@@ -1978,6 +1993,82 @@ EOT;
 
 
     /**
+     * What happened to this booking, for the organizer notification.
+     *
+     * The notification is sent for new bookings, confirmations, cancellations
+     * and meeting-type changes, so a fixed wording would be wrong for most of
+     * them. `stateNotice` says which of those it is and who caused it;
+     * `changes` lists the fields that differ from the stored state, and stays
+     * empty when nothing changed. Both are plain text values that HtmlTemplate
+     * escapes like any other variable.
+     *
+     * @param bool[]|null $hashChanges [DTSTART, STATUS, LOCATION] changed flags,
+     *                                 null when the event did not change
+     * @param array $vars organizer template variables, date/time already in the
+     *                    organizer's timezone
+     * @return array{stateNotice: string, changes: string}
+     */
+    private function organizerNotificationState(
+        int $hint,
+        bool $isDelete,
+        ?array $hashChanges,
+        $evt,
+        $attendee,
+        array $vars,
+        $l10n
+    ): array {
+        switch (true) {
+            case $hint === HintVar::APPT_BOOK:
+                $stateNotice = $l10n->t('The booking was created and is waiting for the attendee\'s confirmation.');
+                break;
+            case $hint === HintVar::APPT_CONFIRM:
+                $stateNotice = $l10n->t('The attendee confirmed the booking.');
+                break;
+            case $hint === HintVar::APPT_CANCEL:
+                $stateNotice = $l10n->t('The attendee canceled the booking.');
+                break;
+            case $hint === HintVar::APPT_AUTO_CANCELL:
+                $stateNotice = $l10n->t('The booking was canceled automatically because it was not confirmed in time.');
+                break;
+            case $hint === HintVar::APPT_TYPE_CHANGE:
+                $stateNotice = $l10n->t('The meeting type of the booking changed.');
+                break;
+            case $isDelete:
+                $stateNotice = $l10n->t('The appointment was deleted in the calendar.');
+                break;
+            default:
+                $stateNotice = $l10n->t('The appointment was changed outside of Appointments.');
+        }
+
+        $parts = [];
+        if ($hashChanges !== null) {
+            if ($hashChanges[0] === true) {
+                $parts[] = $l10n->t('Date/Time: %s', [$vars['dateTime'] ?? '']);
+            }
+            if ($hashChanges[1] === true) {
+                $partStat = $attendee !== null && isset($attendee->parameters['PARTSTAT'])
+                    ? $attendee->parameters['PARTSTAT']->getValue()
+                    : '';
+                if ($evt->STATUS->getValue() === 'CANCELLED') {
+                    $parts[] = $l10n->t('Status: Canceled');
+                } elseif ($partStat === 'NEEDS-ACTION') {
+                    $parts[] = $l10n->t('Status: Pending confirmation');
+                } elseif ($partStat === 'ACCEPTED') {
+                    $parts[] = $l10n->t('Status: Confirmed');
+                }
+            }
+            if ($hashChanges[2] === true && isset($evt->LOCATION)) {
+                $parts[] = $l10n->t('Location: %s', [$evt->LOCATION->getValue()]);
+            }
+        }
+
+        return [
+            'stateNotice' => $stateNotice,
+            'changes' => $parts === [] ? '' : $l10n->t('Changed: %s', [implode(', ', $parts)]),
+        ];
+    }
+
+    /**
      * Header shared across all email types, rendered above all body text.
      * It is sanitized and supports the same variables as custom email HTML.
      */
@@ -2079,7 +2170,9 @@ EOT;
 
     private function formatEmailListItem(string $str): array
     {
-        return ['<span style="color: #222222">' . $str . '</span>', '', '', strip_tags($str)];
+        // The 5th argument suppresses the ' ()' suffix the NC17 plain-text
+        // layout appends for an empty meta info.
+        return ['<span style="color: #222222">' . $str . '</span>', '', '', strip_tags($str), false];
     }
 
 
