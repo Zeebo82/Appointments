@@ -2224,14 +2224,26 @@ EOT;
         }
     }
 
+    /**
+     * The appointment description is built as
+     * "name\n[phone\n]email[_more_data]" (BackendUtils::dataAppt), so the
+     * phone line exists only when the attendee typed one.
+     */
     private function getPhoneFromDescription(string $description): string
     {
-        $ret = "";
         $da = explode("\n", $description);
-        if (count($da) > 2 && preg_match('/[0-9 .()\-+,\/]/', $da[1])) {
-            $ret = $da[1];
+        if (count($da) < 3) {
+            return "";
         }
-        return $ret;
+        // Without a phone the second line is the attendee's email address.
+        // Its domain carries a dot and often digits, both of which the old
+        // character test accepted as a phone. An address always contains "@",
+        // which the telephone input rejects (PageController), and a phone
+        // number always contains a digit.
+        if (str_contains($da[1], '@') || !preg_match('/[0-9]/', $da[1])) {
+            return "";
+        }
+        return $da[1];
     }
 
     private function addMoreEmailText(IEMailTemplate $template, string $text)
