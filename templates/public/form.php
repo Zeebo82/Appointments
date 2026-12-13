@@ -117,9 +117,9 @@ style('appointments', 'form');
         <?php if (!empty($_['appt_after_button'])): ?>
             <div class="srgdev-ncfp-in-form-html"><?php echo $_['appt_after_button']; ?></div>
         <?php endif; ?>
+        <p class="srgdev-ncfp-required-note" id="srgdev-ncfp-required-note"><span class="srgdev-ncfp-required-marker" aria-hidden="true">*</span> <?php p($l->t('Required field')); ?></p>
     </div>
     </form>
-    <p class="srgdev-ncfp-required-note" id="srgdev-ncfp-required-note"><span class="srgdev-ncfp-required-marker" aria-hidden="true">*</span> <?php p($l->t('Required field')); ?></p>
     <?php if (!empty($_['appt_page_outro'])): ?>
         <div class="srgdev-ncfp-page-html srgdev-ncfp-page-html--below">
             <?php echo $_['appt_page_outro']; ?>
