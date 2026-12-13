@@ -29,6 +29,8 @@ jobs:
         run: php -d zend.assertions=1 -d assert.exception=1 tests/mail_footer_wiring_smoke.php
       - name: Test shared mail header
         run: php -d zend.assertions=1 -d assert.exception=1 tests/mail_header_wiring_smoke.php
+      - name: Test confirmation button splice
+        run: php -d zend.assertions=1 -d assert.exception=1 tests/confirmation_buttons_splice_smoke.php
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

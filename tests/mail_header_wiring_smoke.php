@@ -10,7 +10,7 @@ $tests = [
     'header in attendee and reminder paths' => substr_count($listener, 'prependSharedMailHeader($tmpl, $settings, $mailVars)') === 2,
     'header in organizer path' => str_contains($listener, 'prependSharedMailHeader($tmpl, $settings, $orgVars)'),
     'header rendered before the footer' => strpos($listener, 'prependSharedMailHeader(') < strpos($listener, 'appendSharedMailFooter($tmpl, $settings, $orgVars)'),
-    'header strips confirmation buttons' => str_contains($listener, "str_replace('{{confirmationButtons}}', '', \$header)"),
+    'header strips confirmation buttons' => str_contains($listener, "str_replace(['{{confirmationButtons}}', '{{cancelation}}'], '', \$header)"),
     'header default' => str_contains($backend, 'self::MAILHEADERHTML => ""'),
     'header sanitized on save' => str_contains($state, 'BackendUtils::MAILHEADERHTML'),
     'header in the store' => str_contains($store, "mailHeaderHtml: ''"),
