@@ -33,6 +33,8 @@ jobs:
         run: php -d zend.assertions=1 -d assert.exception=1 tests/confirmation_buttons_splice_smoke.php
       - name: Test primary button color
         run: php -d zend.assertions=1 -d assert.exception=1 tests/mail_button_color_wiring_smoke.php
+      - name: Test organizer notification state
+        run: php -d zend.assertions=1 -d assert.exception=1 tests/organizer_state_wiring_smoke.php
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
