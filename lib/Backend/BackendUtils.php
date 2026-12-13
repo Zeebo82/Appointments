@@ -103,6 +103,8 @@ class BackendUtils
     public const MAILUPDATEDHTML = 'mailUpdatedHtml';
     public const MAILREMINDERSUBJECT = 'mailReminderSubject';
     public const MAILREMINDERHTML = 'mailReminderHtml';
+    public const MAILCONFIRMREMINDERSUBJECT = 'mailConfirmReminderSubject';
+    public const MAILCONFIRMREMINDERHTML = 'mailConfirmReminderHtml';
     public const MAILORGANIZERSUBJECT = 'mailOrganizerSubject';
     public const MAILORGANIZERHTML = 'mailOrganizerHtml';
     public const MAILFOOTERHTML = 'mailFooterHtml';
@@ -1261,6 +1263,8 @@ class BackendUtils
             self::MAILUPDATEDHTML => "",
             self::MAILREMINDERSUBJECT => "",
             self::MAILREMINDERHTML => "",
+            self::MAILCONFIRMREMINDERSUBJECT => "",
+            self::MAILCONFIRMREMINDERHTML => "",
             self::MAILORGANIZERSUBJECT => "",
             self::MAILORGANIZERHTML => "",
             self::MAILFOOTERHTML => "",

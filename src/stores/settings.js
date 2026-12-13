@@ -81,6 +81,8 @@ export const useSettingsStore = defineStore('settings', {
 			mailUpdatedHtml: '',
 			mailReminderSubject: '',
 			mailReminderHtml: '',
+			mailConfirmReminderSubject: '',
+			mailConfirmReminderHtml: '',
 			mailOrganizerSubject: '',
 			mailOrganizerHtml: '',
 			mailFooterHtml: '',

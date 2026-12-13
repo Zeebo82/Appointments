@@ -202,8 +202,10 @@ const cancelPendingOptions = [
 			<ComboInput type="textarea" prop-name="mailCancelledHtml" :label="t('appointments', 'Cancellation – HTML')" :store="settingsStore"/>
 			<ComboInput prop-name="mailUpdatedSubject" :label="t('appointments', 'Appointment changes – Subject')" :store="settingsStore"/>
 			<ComboInput type="textarea" prop-name="mailUpdatedHtml" :label="t('appointments', 'Appointment changes – HTML')" :store="settingsStore"/>
-			<ComboInput prop-name="mailReminderSubject" :label="t('appointments', 'Reminder – Subject')" :store="settingsStore"/>
-			<ComboInput type="textarea" prop-name="mailReminderHtml" :label="t('appointments', 'Reminder – HTML')" :store="settingsStore"/>
+			<ComboInput prop-name="mailReminderSubject" :label="t('appointments', 'Appointment reminder – Subject')" :store="settingsStore"/>
+			<ComboInput type="textarea" prop-name="mailReminderHtml" :label="t('appointments', 'Appointment reminder – HTML')" :store="settingsStore"/>
+			<ComboInput prop-name="mailConfirmReminderSubject" :label="t('appointments', 'Confirmation reminder – Subject')" :store="settingsStore"/>
+			<ComboInput type="textarea" prop-name="mailConfirmReminderHtml" :label="t('appointments', 'Confirmation reminder – HTML')" :store="settingsStore"/>
 			<ComboInput prop-name="mailOrganizerSubject" :label="t('appointments', 'Organizer notification – Subject')" :store="settingsStore"/>
 			<ComboInput type="textarea" prop-name="mailOrganizerHtml" :label="t('appointments', 'Organizer notification – HTML')" :store="settingsStore"/>
             <ComboInput
