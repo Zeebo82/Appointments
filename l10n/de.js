@@ -104,6 +104,7 @@ OC.L10N.register(
     "In-person meeting" : "Persönliche Besprechung",
     "Online (audio/video)" : "Online (Audio/Video)",
     "Guest password:" : "Gast-Passwort:",
+    "Guest" : "Gast",
     "Talk integration error: check logs" : "Talk-Integrationsfehler: Prüfe die Logs",
     "Meeting link: %s" : "Besprechungslink: %s",
     "Guest Password: %s" : "Gäste-Passwort: %s",
