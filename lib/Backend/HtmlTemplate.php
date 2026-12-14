@@ -190,17 +190,23 @@ final class HtmlTemplate
                 if (!preg_match('~^(https?://|mailto:|tel:|/(?!/)|#)~i', trim($attr->value))) {
                     $node->removeAttributeNode($attr);
                 }
-            } elseif ($emailContext && $tag === 'a' && $key === 'target'
-                && trim($attr->value) === '_blank') {
-                if ($node->getAttribute('rel') === '') {
-                    $node->setAttribute('rel', 'noopener noreferrer');
-                }
             } elseif ($emailContext && in_array($key, self::LAYOUT_ATTRS, true)
                 && self::safeLayoutValue($attr->value)) {
                 // Keep the validated layout attribute unchanged.
-            } elseif (!($tag === 'a' && $key === 'title')) {
+            } elseif (!($tag === 'a' && $key === 'title')
+                && !($tag === 'a' && $key === 'target' && trim($attr->value) === '_blank')) {
+                // Everything else goes, including targets other than _blank.
                 $node->removeAttributeNode($attr);
             }
+        }
+        // A link that opens a new tab must not hand the new window an opener
+        // reference, and must not leak the booking URL as a referrer. The marker
+        // is normalised and rel is set after the attribute pass, so a rel
+        // supplied by the author can never weaken it, whatever order the
+        // attributes arrive in.
+        if ($tag === 'a' && trim($node->getAttribute('target')) === '_blank') {
+            $node->setAttribute('target', '_blank');
+            $node->setAttribute('rel', 'noopener noreferrer');
         }
         foreach (iterator_to_array($node->childNodes) as $child) self::clean($child, $emailContext);
     }
