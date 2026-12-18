@@ -1,6 +1,6 @@
 {
   "name": "appointments",
-  "version": "2.9.0-5",
+  "version": "2.9.0-6",
   "license": "agpl",
   "private": true,
   "scripts": {
